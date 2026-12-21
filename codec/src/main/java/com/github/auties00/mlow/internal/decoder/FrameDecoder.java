@@ -31,10 +31,6 @@ final class FrameDecoder {
     static final int RECOVER = 2;
 
     private static final int HISTORY = 648;
-    /** The neural postfilter's activating bitrate (request 4096), at the module's default. */
-    private static final int NEURAL_BITRATE = 15000;
-    /** The neural postfilter's hysteresis margin (request 4098), at the module's default. */
-    private static final int NEURAL_MARGIN = 2000;
     private static final int MAX_SAMPLES = 1920;
     /** The samples before a packet's first in {@link #out}: the synthesis memory, and one the postfilter saves. */
     private static final int HEAD = 17;
@@ -59,6 +55,10 @@ final class FrameDecoder {
     int postfilterMode = 3;
     /** The low-pass cutoff of the 32 kHz layout's high band (request 4074): 8000, 12000, 16000 or 24000 Hz. */
     int cutoff = 24000;
+    /** Mode 7's activating bitrate (request 4096), in bits per second, non-negative. */
+    int neuralBitrate = 15000;
+    /** Mode 7's hysteresis margin (request 4098), in bits per second, non-negative. */
+    int neuralMargin = 2000;
 
     final Highband highband = new Highband();
     final Upsampler upsampler = new Upsampler();
@@ -186,6 +186,8 @@ final class FrameDecoder {
         resamplerOut = o.resamplerOut;
         postfilterMode = o.postfilterMode;
         cutoff = o.cutoff;
+        neuralBitrate = o.neuralBitrate;
+        neuralMargin = o.neuralMargin;
         highband.copyFrom(o.highband);
         upsampler.copyFrom(o.upsampler);
         internalRate = o.internalRate;
@@ -224,6 +226,11 @@ final class FrameDecoder {
      */
     int synthesize(Toc packetToc, int mode, int lostSamples, short[] pcm, int pcmOffset) {
         var lost = mode == LOST;
+        if (postfilterMode == 7) {
+            // The module's MLow call evaluates mode 7's hysteresis before its frame decode evaluates it again, lost
+            // spans below 10 ms included; the second evaluation repeats the first unless the threshold sum wraps.
+            hysteresis();
+        }
         var t = toc;
         if (!lost) {
             t.copyFrom(packetToc);
@@ -444,8 +451,9 @@ final class FrameDecoder {
 
     /**
      * Tells whether a neural postfilter mode is on for this packet: mode 5 on the low-bitrate layout, mode 6 always,
-     * mode 7 by a hysteresis on the measured bitrate (on below 15000 bit/s, off above 17000). The module has no
-     * network weights, so the mode only lowers the high band's gain.
+     * mode 7 by a hysteresis on the measured bitrate (on below {@link #neuralBitrate}, off above the 32-bit sum of
+     * {@link #neuralBitrate} and {@link #neuralMargin}: 15000 and 17000 bit/s by default). The module has no network
+     * weights, so the mode only lowers the high band's gain.
      */
     private boolean neuralMode(Toc t) {
         switch (postfilterMode) {
@@ -453,24 +461,31 @@ final class FrameDecoder {
                 return t.lowBitrate;
             case 6:
                 return true;
-            case 7: {
-                var on = neuralOn;
-                if (meterStarted && meterRate > 0.0f) {
-                    if (on) {
-                        if (meterRate > (float) (NEURAL_MARGIN + NEURAL_BITRATE)) {
-                            on = false;
-                            neuralOn = false;
-                        }
-                    } else if (meterRate < (float) NEURAL_BITRATE) {
-                        on = true;
-                        neuralOn = true;
-                    }
-                }
-                return on;
-            }
+            case 7:
+                return hysteresis();
             default:
                 return false;
         }
+    }
+
+    /**
+     * Evaluates mode 7's hysteresis on the measured bitrate: once the meter has started with a positive estimate, an
+     * on state turns off above the 32-bit sum of {@link #neuralMargin} and {@link #neuralBitrate}, and an off state
+     * turns on below {@link #neuralBitrate}.
+     *
+     * @return whether the mode is on
+     */
+    private boolean hysteresis() {
+        if (meterStarted && meterRate > 0.0f) {
+            if (neuralOn) {
+                if (meterRate > (float) (neuralMargin + neuralBitrate)) {
+                    neuralOn = false;
+                }
+            } else if (meterRate < (float) neuralBitrate) {
+                neuralOn = true;
+            }
+        }
+        return neuralOn;
     }
 
     /**

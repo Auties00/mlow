@@ -38,8 +38,13 @@ class MlowDecoderFuzzTest {
             return;
         }
         var settings = data[0] & 0xFF;
-        var options = MlowDecoderOptions.builder().sampleRate(RATES[settings & 3]).postfilterMode((settings >> 2) & 7)
-                .cutoff(CUTOFFS[(settings >> 5) & 3]).build();
+        var builder = MlowDecoderOptions.builder().sampleRate(RATES[settings & 3]).postfilterMode((settings >> 2) & 7)
+                .cutoff(CUTOFFS[(settings >> 5) & 3]);
+        if ((settings & 0x80) != 0) {
+            // Mode 7's thresholds with a sum that wraps.
+            builder.neuralBitrate(Integer.MAX_VALUE).neuralMargin(2);
+        }
+        var options = builder.build();
         var target = new MlowDecoder(options);
         var twin = new MlowDecoder(options);
         var spare = new MlowDecoder(options);

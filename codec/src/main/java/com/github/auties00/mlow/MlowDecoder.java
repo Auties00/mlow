@@ -77,6 +77,8 @@ public final class MlowDecoder implements AudioDecoder {
         decoder = new PacketDecoder(sampleRate);
         decoder.postfilterMode(options.postfilterMode());
         decoder.cutoff(options.cutoff());
+        decoder.neuralBitrate(options.neuralBitrate());
+        decoder.neuralMargin(options.neuralMargin());
         samples = new short[maxSamples];
         buffer = new AudioBuffer(ChannelLayout.MONO, sampleRate, maxSamples);
         lastDuration = 3 * sampleRate / 50;

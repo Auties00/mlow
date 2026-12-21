@@ -184,9 +184,15 @@ input rate. Its samples are added to the start of the packet's 16-bit output wit
 Postfilter modes 5 to 7 (`postfilter.md`) keep a gate that lowers the high band's gain (step 4). The gate is
 evaluated on every packet decode, lost ones included (but not a lost span below 10 ms, which gives silence before):
 mode 5 is on for low-bitrate packets, mode 6 always, and mode 7 follows a hysteresis on a measured bitrate `R`.
-With `rb = 15000` and `margin = 2000` (requests 4096 and 4098, WhatsApp's `dnnPfBitrate` and `dnnPfMargin`; the
-reference codec's defaults, which this specification assumes), once the meter has started and `R > 0`: an on state
-turns off when `R > (float)(rb + margin)`, an off state turns on when `R < (float) rb`. The state starts off.
+With `rb` and `margin` the values of requests 4096 and 4098 (WhatsApp's `dnnPfBitrate` and `dnnPfMargin`, defaults
+15000 and 2000, both 0 or more), once the meter has started and `R > 0`: an on state turns off when
+`R > (float)(rb + margin)`, the sum taken in 32-bit two's complement, and an off state turns on when `R < (float) rb`.
+The state starts off.
+
+In mode 7 the MLow decoder's call (`mlow_decode`) evaluates this hysteresis once before its frame decode, at decoder
+complexity 7 or more (the default is 10), and the frame decode evaluates it again, a lost span below 10 ms excepted;
+both update the state. The second evaluation repeats the first unless `rb + margin` wraps below `rb`: then an on
+state turns off at every evaluation and an off state turns on.
 
 **The meter** runs after the frames of every normal decode (not concealed, not recovered) of an active packet,
 before the consumption check. State: `R` (initially 0), the variance `P` (initially `1e9`), the noise `Q`

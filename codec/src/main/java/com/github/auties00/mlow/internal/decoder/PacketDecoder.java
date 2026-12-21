@@ -118,7 +118,25 @@ public final class PacketDecoder {
     }
 
     /**
-     * Returns the decoder to the state of a new one, keeping its postfilter mode and cutoff.
+     * Sets mode 7's activating bitrate (request 4096).
+     *
+     * @param bitrate the bitrate in bits per second, non-negative
+     */
+    public void neuralBitrate(int bitrate) {
+        mlow.neuralBitrate = bitrate;
+    }
+
+    /**
+     * Sets mode 7's hysteresis margin (request 4098).
+     *
+     * @param margin the margin in bits per second, non-negative
+     */
+    public void neuralMargin(int margin) {
+        mlow.neuralMargin = margin;
+    }
+
+    /**
+     * Returns the decoder to the state of a new one, keeping its postfilter mode, cutoff and mode 7's thresholds.
      */
     public void reset() {
         resetMlow();
@@ -129,9 +147,13 @@ public final class PacketDecoder {
     private void resetMlow() {
         var postfilterMode = mlow.postfilterMode;
         var cutoff = mlow.cutoff;
+        var neuralBitrate = mlow.neuralBitrate;
+        var neuralMargin = mlow.neuralMargin;
         mlow.reset();
         mlow.postfilterMode = postfilterMode;
         mlow.cutoff = cutoff;
+        mlow.neuralBitrate = neuralBitrate;
+        mlow.neuralMargin = neuralMargin;
     }
 
     /**

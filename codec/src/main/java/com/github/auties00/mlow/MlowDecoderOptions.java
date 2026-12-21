@@ -15,15 +15,20 @@ public final class MlowDecoderOptions {
     private final int sampleRate;
     private final int postfilterMode;
     private final int cutoff;
+    private final int neuralBitrate;
+    private final int neuralMargin;
 
     private MlowDecoderOptions(Builder builder) {
         this.sampleRate = builder.sampleRate;
         this.postfilterMode = builder.postfilterMode;
         this.cutoff = builder.cutoff;
+        this.neuralBitrate = builder.neuralBitrate;
+        this.neuralMargin = builder.neuralMargin;
     }
 
     /**
-     * Returns the default options: 16 kHz output, postfilter mode 3 and a cutoff of 24000 Hz.
+     * Returns the default options: 16 kHz output, postfilter mode 3, a cutoff of 24000 Hz, and mode 7's bitrate of
+     * 15000 and margin of 2000 bits per second.
      *
      * @return the default options
      */
@@ -50,6 +55,8 @@ public final class MlowDecoderOptions {
         builder.sampleRate = sampleRate;
         builder.postfilterMode = postfilterMode;
         builder.cutoff = cutoff;
+        builder.neuralBitrate = neuralBitrate;
+        builder.neuralMargin = neuralMargin;
         return builder;
     }
 
@@ -69,8 +76,9 @@ public final class MlowDecoderOptions {
      * <p>Mode 1 and 2 postfilter every packet coded at 16 kHz, mode 4 only those of the low-bitrate layout; modes 0
      * and 3 (the default), and the neural modes 5 to 7, leave packets coded at 16 kHz unfiltered. Packets coded at
      * 32 kHz are postfiltered in modes 0 and 1, which also scale their high band by the filter's response; modes 5
-     * and 6, and mode 7 while the measured bitrate of active packets stays low, attenuate the high band of frames
-     * coded at a low bitrate in packets longer than 10 ms.
+     * and 6, and mode 7 while the measured bitrate of active packets stays low ({@link #neuralBitrate()} and
+     * {@link #neuralMargin()}), attenuate the high band of frames coded at a low bitrate in packets longer than
+     * 10 ms.
      *
      * @return the mode, from 0 to 7
      */
@@ -92,21 +100,49 @@ public final class MlowDecoderOptions {
         return cutoff;
     }
 
+    /**
+     * Returns the bitrate below which postfilter mode 7 turns its attenuation on, as WhatsApp's
+     * {@code mlow_dnn_pf_activating_bitrate} setting carries it (the reference codec's request 4096).
+     *
+     * <p>The decoder measures the bitrate of the active packets it decodes, from 4000 to 30000 bits per second, and
+     * smooths it. In mode 7 the attenuation turns on once the measure falls below this bitrate, and off once it
+     * rises above this bitrate plus {@link #neuralMargin()}, that sum taken in 32-bit two's complement arithmetic:
+     * when it wraps to a negative value, the attenuation turns off at every packet after one that turned it on. Other
+     * modes ignore it.
+     *
+     * @return the bitrate in bits per second, 0 or more; 15000 by default
+     */
+    public int neuralBitrate() {
+        return neuralBitrate;
+    }
+
+    /**
+     * Returns the margin above {@link #neuralBitrate()} at which postfilter mode 7 turns its attenuation off, as
+     * WhatsApp's {@code mlow_dnn_pf_margin} setting carries it (the reference codec's request 4098). Other modes
+     * ignore it.
+     *
+     * @return the margin in bits per second, 0 or more; 2000 by default
+     */
+    public int neuralMargin() {
+        return neuralMargin;
+    }
+
     @Override
     public boolean equals(Object object) {
         return object instanceof MlowDecoderOptions other && sampleRate == other.sampleRate
-                && postfilterMode == other.postfilterMode && cutoff == other.cutoff;
+                && postfilterMode == other.postfilterMode && cutoff == other.cutoff
+                && neuralBitrate == other.neuralBitrate && neuralMargin == other.neuralMargin;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(sampleRate, postfilterMode, cutoff);
+        return Objects.hash(sampleRate, postfilterMode, cutoff, neuralBitrate, neuralMargin);
     }
 
     @Override
     public String toString() {
         return "MlowDecoderOptions[sampleRate=" + sampleRate + ", postfilterMode=" + postfilterMode + ", cutoff="
-                + cutoff + "]";
+                + cutoff + ", neuralBitrate=" + neuralBitrate + ", neuralMargin=" + neuralMargin + "]";
     }
 
     /**
@@ -116,6 +152,8 @@ public final class MlowDecoderOptions {
         private int sampleRate = 16000;
         private int postfilterMode = 3;
         private int cutoff = 24000;
+        private int neuralBitrate = 15000;
+        private int neuralMargin = 2000;
 
         private Builder() {
         }
@@ -162,6 +200,38 @@ public final class MlowDecoderOptions {
                 throw new IllegalArgumentException("unsupported MLow cutoff: " + cutoff);
             }
             this.cutoff = cutoff;
+            return this;
+        }
+
+        /**
+         * Sets the bitrate below which postfilter mode 7 turns its attenuation on.
+         *
+         * @param neuralBitrate the bitrate in bits per second, 0 or more
+         * @return this builder
+         * @throws IllegalArgumentException if {@code neuralBitrate} is negative
+         * @see MlowDecoderOptions#neuralBitrate()
+         */
+        public Builder neuralBitrate(int neuralBitrate) {
+            if (neuralBitrate < 0) {
+                throw new IllegalArgumentException("negative mode 7 bitrate: " + neuralBitrate);
+            }
+            this.neuralBitrate = neuralBitrate;
+            return this;
+        }
+
+        /**
+         * Sets the margin above the bitrate at which postfilter mode 7 turns its attenuation off.
+         *
+         * @param neuralMargin the margin in bits per second, 0 or more
+         * @return this builder
+         * @throws IllegalArgumentException if {@code neuralMargin} is negative
+         * @see MlowDecoderOptions#neuralMargin()
+         */
+        public Builder neuralMargin(int neuralMargin) {
+            if (neuralMargin < 0) {
+                throw new IllegalArgumentException("negative mode 7 margin: " + neuralMargin);
+            }
+            this.neuralMargin = neuralMargin;
             return this;
         }
 
