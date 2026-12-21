@@ -1,0 +1,123 @@
+# The encoder's packet layer
+
+The packet layer is the outer part of the encoder: libopus's `opus_encode` and `opus_encode_native` with MLow in
+SILK's place. It converts the input, runs the tonality analysis, chooses the bitrate, hands one packet of samples to
+the MLow encoder (`frame.md`) and finishes the packet. This document covers the encoder in MLow mode, the only mode
+the reference codec reaches with WhatsApp's settings.
+
+## Inputs, outputs and state
+
+- Input: one packet of 16-bit mono samples at the input rate `Fs` (8000, 12000, 16000, 24000 or 48000 Hz), and the
+  most bytes the packet may take, `maxBytes`.
+- Output: the packet (a TOC byte and the payload), its length, and the final range (`rng` of the range encoder after
+  the flush, or 0).
+- State: the settings (`settings.md`), the tonality analysis state (`tonality.md`), the smoothed peak energy
+  `peak` (initially 0), the previous mode (initially none), the final range (initially 0), and the MLow encoder.
+
+`OPUS_RESET_STATE` (request 4028) returns the tonality analysis, the peak energy, the previous mode and the MLow
+encoder to their initial states and keeps every setting.
+
+## Packet durations
+
+A packet of `n` samples is valid when `n` is `Fs/100`, `Fs/50`, `3 Fs/50` or `3 Fs/25`: 10, 20, 60 or 120 ms.
+libopus also accepts 2.5 and 5 ms (which it codes with CELT) and 40, 80 and 100 ms (which the MLow encoder then
+refuses with an internal error after the tonality analysis has run); the reference implementation answers every
+duration but 10, 20, 60 and 120 ms with `OPUS_BAD_ARG` and leaves the state untouched.
+
+## Input conversion
+
+The 16-bit input is converted to float as `x * 2^-15`. In MLow mode with the VoIP application the float frame is not
+filtered (libopus's DC reject and variable high-pass do not run) and is converted back to 16 bits before the MLow
+encoder with
+
+    y = x * 32768
+    y = (y > -32768) ? y : -32768
+    y = (y < 32767) ? y : 32767
+    s = lrintf(y)
+
+(`lrintf` rounds half to even; NaN becomes -32768). For 16-bit input this returns the input unchanged, so the MLow
+encoder consumes the caller's 16-bit samples. A float input (full scale at 1) is first converted to 16 bits with the
+same conversion and then encoded as 16-bit input; the reference codec has no float entry point of its own.
+
+## Packet size
+
+- The packet may take `max = min(maxBytes, 1276)` bytes. `max <= 0` is `OPUS_BAD_ARG`; `max == 1` with a 10 ms
+  packet is `OPUS_BUFFER_TOO_SMALL`.
+- The final range is set to 0 when the packet's processing starts (after the duration check), so a call that fails
+  later reports 0.
+- The MLow encoder receives the bit budget `(max - 1) * 8`. The range encoder writes from the byte after the TOC
+  with `max - 1` bytes of storage, front to back only (nothing is written at the back of the buffer).
+
+## Tonality analysis and the activity verdict
+
+When the complexity (request 4010) is at least 7 and `Fs >= 16000`, the tonality analysis (`tonality.md`) runs on
+every packet, digitally silent ones included, on the caller's 16-bit input, with `analysis_size = frame_size`, the
+mono downmix (`c2 = -2`) and the effective bit depth `d = min(16, lsbDepth)` (request 4036, default 24). When it does
+not run and it has run before, its state is reset (libopus's `tonality_analysis_reset`).
+
+The analysis gives the voice detector a verdict `v` (`vad.md`):
+
+1. The packet is digitally silent when no float sample exceeds `1 / 2^d` in magnitude:
+   `1.0f / (float)(1 << d) >= max(-min_n x[n], max_n x[n])`. A silent packet gives `v = 0` when the analysis
+   returned a valid result, else `v = -1`; the peak energy is not updated.
+2. Otherwise, when the analysis's activity probability `p > 0x1.99999ap-4` (0.1), the peak energy is updated:
+   `peak = max(peak * 0x1.ff7ceep-1, E)`, with `E` the packet's mean energy `(sum x[n]^2) / n` (f32, ascending).
+3. Without a valid result `v = -1`; with `p >= 0x1.99999ap-4`, `v = 1`; otherwise `v = 1` when
+   `peak < E * 0x1.3c3ae2p+8` (316.23), else `v = 0`.
+
+Below complexity 7, or below 16 kHz, `v = -1`.
+
+## Bitrate
+
+The bitrate is the requested one (request 4002; values from 1 to 500 are taken as 500), or the automatic bitrate
+`Fs + Fs * 60 / n` (integer arithmetic, mono): 17000 at 16 kHz in 60 ms packets, 22000 at 16 kHz in 10 ms packets,
+at most 54000 (48 kHz in 10 ms packets). WhatsApp's wrapper sends an explicit bitrate only up to 51000; the
+reference implementation accepts 1 to 51000 or automatic. DRED (request 4102) is off, so no bitrate goes to it.
+
+## Mode decision
+
+The packet layer runs libopus's mode decision with MLow as the SILK-only mode:
+
+- With `OPUS_SIGNAL_VOICE` (request 4024 = 3001, which WhatsApp sets) the voice estimate is 127.
+- The equivalent rate is the bitrate less `60 * (frameRate - 50)` when the frame rate `Fs / n` is above 50 (mono:
+  `40 channels + 20`), times `(90 + complexity) / 100` (VBR), less its loss share
+  `rate * loss / (12 loss + 20)` (request 4014).
+- The VoIP threshold is `10000 + ((64000 - 10000) * 127^2 >> 14) + 8000 = 71159`, lowered by 4000 after a CELT
+  packet and raised by 4000 after a packet of another mode. Below it the mode is MLow.
+- DTX (request 4016), or in-band FEC (request 4012) with a positive loss, forces MLow; packets shorter than 10 ms
+  force CELT; request 4105 forces CELT at or above the given bitrate.
+
+With bitrates up to 51000 (or the automatic bitrate, at most 51000 after the frame-rate correction), 10 ms packets or
+longer and request 4105 unset, the equivalent rate stays below 71159 at every complexity and loss, so the mode is
+always MLow; the reference implementation supports only these settings.
+
+## Encoder control
+
+Before the MLow encoder runs, its control record receives the packet's values: the bit budget, the bitrate, one coded
+channel, the packet duration in milliseconds `D = 1000 n / Fs`, and the settings (`settings.md`). The MLow encoder
+writes back the internal rate, the primary and FEC bitrates, and whether the packet carries redundancy.
+
+## Packet assembly
+
+After the MLow encoder (`frame.md`) has coded the packet and built the TOC byte:
+
+1. A packet without payload (a DTX packet without comfort-noise update) is the TOC byte alone; the final range is 0.
+2. Otherwise the payload length is taken before the flush, `n_p = (nbits + clz(rng) - 25) >> 3` (libopus's
+   `ec_tell` arithmetic: `nbits` the range encoder's total bits, `clz` the count of leading zeros of the 32-bit
+   `rng`), the range encoder is flushed (`ec_enc_done`), and the final range is the flushed encoder's `rng`.
+3. When the flushed coder overran its storage (`nbits + clz(rng) - 32 > (max - 1) * 8`), the packet is the TOC and
+   one zero byte, and the final range is 0 (with `max < 2`, `OPUS_BUFFER_TOO_SMALL`). A decoder reads such a packet
+   as a DTX frame.
+4. Otherwise, when `n_p >= 3`, trailing zero bytes of the payload are dropped while the last byte is zero and
+   `n_p > 2`. The packet is `1 + n_p` bytes.
+
+Constant bitrate (request 4006 = 0) pads the packet in libopus; the reference implementation codes variable bitrate
+only.
+
+## Delay
+
+The frames of a packet cover the input from 32 samples (2 ms at 16 kHz) before the packet's first sample to 32
+samples before its end (`frame.md`); with the decoder's processing, decoded speech lags the input by about 80 samples
+at 16 kHz (5 ms).
+
+Implementation: `internal.encoder.PacketEncoder`, `EncoderControl`; the public API is `MlowEncoder`.
