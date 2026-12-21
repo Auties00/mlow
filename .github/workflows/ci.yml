@@ -1,0 +1,104 @@
+# Builds mlow and runs its tests on hosted runners, identically on push and nightly. It never needs the WhatsApp
+# module: the oracle's tests that run the module skip without it, and derivation, which needs the module, is not part
+# of this workflow.
+#
+# Two jobs: "build" runs every test from the repository alone (the end-to-end fixtures, the contracts, the Jazzer seed
+# replays; the stage tests skip with [env:mlow-testdata]), then the allocation gate and the fuzzing; "stages" pulls the
+# hosted test data (the fixtures' probe parts, .github/actions/testdata) and runs the suite again with every stage test
+# required to run.
+name: ci
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 3 * * *"
+
+env:
+  # The Smalt release tag of smalt.version in pom.xml; moves with it. Smalt does not publish core's test jar, which
+  # gives the tests Smalt's test kit, so each job builds it from this tag; the other Smalt artifacts come from Maven
+  # Central.
+  SMALT_REF: v1.0.0
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "26"
+          cache: maven
+      # Core's test jar, built from Smalt's repository at the tag; -DskipTests still builds it.
+      - uses: actions/checkout@v4
+        with:
+          repository: Auties00/Smalt
+          ref: ${{ env.SMALT_REF }}
+          path: smalt
+      - run: mvn -B -q -f smalt/pom.xml install -DskipTests -pl core -am
+      # archives.tsv lists every probe part the manifest names
+      - run: python3 tools/testdata/testdata.py covers
+      # Every test from the repository alone: the stage tests whose probe parts are hosted skip with their reason.
+      # The fuzz targets replay their seeds in the fuzz execution of the test phase.
+      - run: mvn -B verify -Dmlow.test.jvmArgs=-Xmx1g
+      # The allocation gate: every decoder and encoder call allocates nothing once warm (JMH's gc.alloc.rate.norm)
+      - run: mvn -B -q -pl codec test-compile exec:exec -Dexec.executable=java -Dexec.args="-Xmx512m -cp %classpath com.github.auties00.mlow.bench.AllocationGate"
+      # Fuzzing (Jazzer): each target runs for its maxDuration; a finding fails the job and is written under
+      # codec/src/test/resources/.../Mlow*FuzzTestInputs
+      # The report check fails the step when the target was renamed and nothing ran
+      - run: |
+          mvn -B -pl codec test-compile surefire:test@fuzz -Dtest='MlowDecoderFuzzTest#calls' -Dmlow.fuzz.failIfNoSpecifiedTests=true
+          grep -q '<testcase name="calls' codec/target/surefire-reports/TEST-com.github.auties00.mlow.fuzz.MlowDecoderFuzzTest.xml
+        env:
+          JAZZER_FUZZ: "1"
+      # The report check fails the step when the target was renamed and nothing ran
+      - run: |
+          mvn -B -pl codec test-compile surefire:test@fuzz -Dtest='MlowDecoderFuzzTest#packets' -Dmlow.fuzz.failIfNoSpecifiedTests=true
+          grep -q '<testcase name="packets' codec/target/surefire-reports/TEST-com.github.auties00.mlow.fuzz.MlowDecoderFuzzTest.xml
+        env:
+          JAZZER_FUZZ: "1"
+      # The report check fails the step when the target was renamed and nothing ran
+      - run: |
+          mvn -B -pl codec test-compile surefire:test@fuzz -Dtest='MlowEncoderFuzzTest#calls' -Dmlow.fuzz.failIfNoSpecifiedTests=true
+          grep -q '<testcase name="calls' codec/target/surefire-reports/TEST-com.github.auties00.mlow.fuzz.MlowEncoderFuzzTest.xml
+        env:
+          JAZZER_FUZZ: "1"
+      # A finding is written under the targets' inputs directory: keep it
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-findings
+          path: codec/src/test/resources/com/github/auties00/mlow/fuzz/
+
+  # Runs once the archives are published and the repository variable MLOW_TESTDATA_PUBLISHED is true
+  stages:
+    if: vars.MLOW_TESTDATA_PUBLISHED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "26"
+          cache: maven
+      - uses: actions/checkout@v4
+        with:
+          repository: Auties00/Smalt
+          ref: ${{ env.SMALT_REF }}
+          path: smalt
+      - run: mvn -B -q -f smalt/pom.xml install -DskipTests -pl core -am
+      # The fixtures' probe parts, pinned by tools/testdata/archives.tsv
+      - uses: ./.github/actions/testdata
+      # Every test again, the stage tests included: a probe part they cannot find fails them
+      - run: |
+          mvn -B -pl codec -am verify -Dmlow.test.jvmArgs=-Xmx1g
+          if grep -l 'env:mlow-testdata' codec/target/surefire-reports/*.xml; then
+            echo "::error::a stage test skipped for lack of test data"
+            exit 1
+          fi
+        env:
+          MLOW_TEST_REQUIRE_TESTDATA: "true"

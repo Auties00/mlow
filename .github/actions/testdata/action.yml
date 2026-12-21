@@ -1,0 +1,51 @@
+# Pulls mlow's hosted test data into MLOW_TESTDATA (when unset: ~/.mlow/testdata, exported for the later steps): the
+# archives of the fixtures' probe parts that tools/testdata/archives.tsv pins by SHA-256, fetched by that hash as blobs
+# of ghcr.io/auties00/mlow-testdata, checked and unpacked by tools/testdata/testdata.py fetch. The stage tests read
+# nothing else. An archive that cannot be fetched, or that is not the one archives.tsv pins, fails the step; the
+# caller then sets MLOW_TEST_REQUIRE_TESTDATA so that a probe part the tests cannot find fails its test instead of
+# skipping it.
+#
+# The archives are published with testdata.py push. ci.yml runs the job that uses this action when the repository
+# variable MLOW_TESTDATA_PUBLISHED is true.
+name: Test data
+description: Fetches the pinned test-data archives from GHCR and unpacks them
+runs:
+  using: composite
+  steps:
+    - uses: oras-project/setup-oras@v1
+
+    - name: Fetch the test data
+      shell: bash
+      env:
+        GHCR_USER: ${{ github.actor }}
+        GHCR_TOKEN: ${{ github.token }}
+      run: |
+        set -euo pipefail
+        # GHCR drops a connection now and then: every request is tried four times, after pauses of 20, 40 and 60 s.
+        retry() {
+          local what="$1" attempt
+          shift
+          for attempt in 1 2 3 4; do
+            if "$@"; then
+              return 0
+            fi
+            if [ "$attempt" -lt 4 ]; then
+              echo "::warning::$what: attempt $attempt of 4 failed, trying again in $(( 20 * attempt )) s"
+              sleep $(( 20 * attempt ))
+            fi
+          done
+          echo "::error::$what: failed 4 times"
+          return 1
+        }
+        login() {
+          printf '%s' "$GHCR_TOKEN" | oras login ghcr.io -u "$GHCR_USER" --password-stdin
+        }
+        retry "logging in to GHCR" login
+        if [ -z "${MLOW_TESTDATA:-}" ]; then
+          export MLOW_TESTDATA="$HOME/.mlow/testdata"
+          echo "MLOW_TESTDATA=$MLOW_TESTDATA" >> "$GITHUB_ENV"
+        fi
+        # fetch retries a dropped download itself, skips the archives already unpacked, and fails at once on an
+        # archive or probe part that is not the pinned one
+        python3 tools/testdata/testdata.py fetch
+        du -sh "$MLOW_TESTDATA"
