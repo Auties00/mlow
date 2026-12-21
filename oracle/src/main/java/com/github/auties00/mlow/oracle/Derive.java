@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeMap;
 
 /**
@@ -632,6 +633,12 @@ public final class Derive {
         boolean firstPass = true;
         int frame = r.frameSamples(r.encoderRate());
         int count = input.length / channels / frame;
+        for (SortedMap<Integer, ?> byPacket : List.of(r.encoderAppend(), r.decoderPackets(), r.schedule(),
+                r.encoderSwitch())) {
+            if (!byPacket.isEmpty() && (byPacket.firstKey() < 0 || byPacket.lastKey() >= count)) {
+                throw new IOException(r.name() + ": a packet index outside 0 to " + (count - 1));
+            }
+        }
         w.text(Fixture.SECTION, "encode");
         probes.section(r.probeSections().contains("encode"));
         int enc = s.encoderCreate(r.encoderRate(), channels, APPLICATION_VOIP);

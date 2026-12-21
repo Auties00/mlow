@@ -18,7 +18,8 @@ class ParameterDecoderTest {
             "wb16k-silence-dtx", "wb16k-noise-dtx", "wb16k-ramp-dtx", "wb16k-clip-dtx", "wb12k-tones-dtx",
             "wb24k-mixed-dtx", "wa-default-speech", "lr6k-speech-dtx", "lr8k-speech-dtx", "switch-speech-dtx",
             "f120-speech-dtx", "fec-speech", "swb48k-speech-dtx", "celt-spike-64k", "switch-celt-spike",
-            "f20-speech-dtx", "f10-lr-speech"})
+            "f20-speech-dtx", "f10-lr-speech", "multiframe-cbr", "multiframe-joined", "pf-swblr-m7-thr",
+            "pf-swblr-m7-wrap", "fec-r4094"})
     @DisplayName("final range of every MLow packet of every pass")
     void finalRange(String recipe) throws Exception {
         var stream = FixtureStream.load(recipe);
@@ -42,6 +43,13 @@ class ParameterDecoderTest {
                 var count = PacketParser.parse(packet, 0, packet.length, offsets, sizes);
                 assertTrue(count > 0, "packet " + out.packet());
                 var range = 0;
+                if (out.recovered()
+                        && (long) MlowToc.frameDurationMicros(packet[0]) * pass.rate() / 1000000 > out.pcm().length) {
+                    // A span shorter than the next packet's frame duration is concealed whole, reading nothing.
+                    assertEquals(out.finalRange(), range, pass.rate() + " " + pass.name() + " packet " + out.packet());
+                    checked++;
+                    continue;
+                }
                 for (var f = 0; f < (out.recovered() ? 1 : count); f++) {
                     if (sizes[f] - 1 <= 1) {
                         range = 0;

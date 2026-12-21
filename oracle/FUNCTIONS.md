@@ -124,7 +124,7 @@ No path in these builds runs the module's neural networks on WhatsApp Web, so re
 - Their weights are not in the module. They enter only as weight blobs through decoder requests 4085 and 4089
   (companion), 4109 (bwenet), 4113 (deep PLC) and 4114 (FARGAN), and the encoder's 4085 (DRED's encoder shape).
 - No code issues those requests: the constants occur nowhere as call arguments; the ctl's direct callers and its two
-  forwarders (15848, 15849) pass other fixed requests; the codec table's decoder requests are constants (4034,
+  forwarders (15848, 15849) pass other fixed requests; the codec table's requests have constant numbers (4034,
   4090, 4050, 4058, 4074). The module's model manager passes model files to an ExecuTorch loader, not to these
   requests.
 - With every gate open that the module honours (decoder complexity 10, postfilter modes 5-7, 4107 = 1, every layout

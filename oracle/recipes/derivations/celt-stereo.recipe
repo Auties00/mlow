@@ -1,7 +1,7 @@
 # Stereo CELT: a stereo input (speech on the left, tones on the right) at 64 kbps, CELT forced (11002,
 # OPUS_SET_FORCE_MODE), 20 ms packets, mono packets forced (4022 = 1) from packet 30 and stereo allowed again
-# (4022 = -1000, auto) from packet 45, then a new encoder at 48 kHz input (fullband) from packet 60; decoded by mono
-# decoders at 16 and 48 kHz, plain and with losses
+# (4022 = -1000, auto) from packet 45, then a new encoder at 48 kHz input from packet 60 (super-wideband and fullband
+# packets); decoded by mono decoders at 16 and 48 kHz, plain and with losses
 signal = speech seed=7 seconds=2
 signal.right = tones seed=8 seconds=2
 encoder.frame_ms = 20

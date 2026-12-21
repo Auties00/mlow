@@ -11,8 +11,8 @@ and the encoder match the codec shipped in WhatsApp Web bit for bit.
 
 ## Status
 
-- **Decoder: bit-exact.** Every decoded sample, and the range decoder's final state after every packet, equal those
-  of WhatsApp Web's codec. It decodes MLow packets coded at 16 kHz, or at 32 kHz with a high band, packets of
+- **Decoder: bit-exact.** Every decoded sample, and the range decoder's final state after every MLow packet, equal
+  those of WhatsApp Web's codec. It decodes MLow packets coded at 16 kHz, or at 32 kHz with a high band, packets of
   several frames and padded packets (the form constant-bitrate encoders send), the CELT packets an MLow stream may
   switch to (every bandwidth, 2.5 to 20 ms frames, mono or stereo), and the switches between the two. It conceals
   lost packets and rebuilds them from in-band FEC. Output is 16-bit or float mono at 8, 16, 24 or 48 kHz.
@@ -24,6 +24,7 @@ and the encoder match the codec shipped in WhatsApp Web bit for bit.
   - packets the decoder refuses: MLow packets with two coded channels, and malformed packets, some of which
     WhatsApp's codec would decode (a CELT table of contents inside an MLow packet, which it reads as comfort noise);
   - payload bytes no fixture holds: arbitrary packets are fuzzed for robustness, not compared;
+  - the range decoder's final state after CELT packets and after payloads their frames do not use up exactly;
   - the settings below that are not supported.
 - **Not supported:**
   - stereo: the encoder is mono, and the decoder refuses MLow packets with two coded channels (it decodes stereo CELT
@@ -31,6 +32,8 @@ and the encoder match the codec shipped in WhatsApp Web bit for bit.
   - CBR padding: the encoder codes variable-size packets only;
   - the decode gain WhatsApp's codec can apply: its two builds apply it differently, so mlow decodes at gain 0; scale
     the output instead;
+  - the decoder complexity WhatsApp's codec takes: mlow decodes at its default, 10, which only changes the output
+    when the `neuralBitrate` and `neuralMargin` options sum past 2^31 - 1;
   - the neural networks (the DNN postfilter, the bandwidth extension, deep packet loss concealment): their weights are
     not in WhatsApp Web's codec, whose output is the same as with them off. Postfilter modes 5 to 7 keep their other
     effects on the high band;
@@ -282,7 +285,8 @@ SHA-256 in `oracle/builds.tsv`, derive every fixture, and a fixture is kept only
 The tests compare mlow with those records, bit for bit:
 
 - **every stage** of the decoder and the encoder, against its probe records;
-- **end to end**, every packet, final range and decoded sample of 158 fixtures: both coded layouts, every frame
+- **end to end**, every packet, encoder final range and decoded sample of 158 fixtures, and the decoder's final range
+  after the MLow packets of 26 of them: both coded layouts, every frame
   duration and output rate, complexities 0 to 10, DTX and comfort noise, in-band FEC, lost packets, every
   postfilter mode and cutoff, CELT packets in every bandwidth and frame duration, mono and stereo, and the switches,
   packets of several frames and padded packets, payloads longer or shorter than their frames, settings changed

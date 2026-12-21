@@ -239,8 +239,8 @@
     {
       "recipe": "celt-stereo",
       "file": "celt-stereo.mlfx.gz",
-      "recipe_sha256": "ac73413f8bba64f13584618907f2d9fe3e9295bb0433474bf64726c4cc1fe9ec",
-      "payload_sha256": "0d65e1bd9d27ce86b33c627a416f9a40611abf75f58f508d15cbae76f9c3d10f",
+      "recipe_sha256": "e4dd16925f92c12696afc24e3ff6ad774b5469c4e2c3a5c8d2060808dc1ea2fc",
+      "payload_sha256": "251548b296ca7670ef40366d63586d6b47d15203d1fff09b39d6de5864bcc966",
       "payload_bytes": 669727,
       "identical_on": ["nov", "sep"],
       "signal": "speech seed=7 seconds=2",
@@ -255,7 +255,7 @@
       "probe_records": 0,
       "packet_bytes": 16318,
       "decoded_samples": 256000,
-      "file_sha256": "0d65e1bd9d27ce86b33c627a416f9a40611abf75f58f508d15cbae76f9c3d10f"
+      "file_sha256": "251548b296ca7670ef40366d63586d6b47d15203d1fff09b39d6de5864bcc966"
     },
     {
       "recipe": "consumed-edge",
