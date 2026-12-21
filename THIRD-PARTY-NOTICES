@@ -1,0 +1,268 @@
+mlow: Third-Party Notices
+=========================
+
+mlow (Maven artifact com.github.auties00:mlow, JPMS module
+com.github.auties00.mlow) is licensed under the MIT License (see LICENSE).
+
+Parts of mlow are ports of, or are otherwise derived from, the projects listed
+below. Each Java file that derives from one names it in a /* Ports ... */
+header above its package declaration, and provenance.tsv records it. The
+derived Java code is not the original software: it has been translated and
+modified for mlow.
+
+Ported:
+
+  1. libopus 1.6.1 (Xiph.Org Foundation and contributors; BSD 3-Clause),
+     through Smalt: the range decoder (celt/entcode.c, celt/entdec.c:
+     internal.bitstream.EntropyCoder, RangeDecoder) and the front part of
+     silk/NLSF2A.c (internal.decoder.Nlsf2A), silk/A2NLSF.c and
+     silk/bwexpander_32.c (internal.encoder.A2Nlsf), SILK's resampler
+     (silk/resampler*.c, resampler_rom, resampler_structs.h and the
+     macros it uses: internal.resampler), the range encoder
+     (celt/entenc.c: internal.bitstream.RangeEncoder) and the CELT decoder
+     with the band, energy, PVQ, LPC, pitch, MDCT and mode code it uses
+     (celt/*.c, *.h: internal.celt), including KISS FFT as modified in
+     libopus (celt/kiss_fft.c; notice below), the encoder's tonality
+     analysis (src/analysis.c: internal.encoder.TonalityAnalysis, whose
+     network layers are implemented from the module's code) and the
+     network's weights (src/mlp_data.c: internal.encoder.AnalysisMlpData).
+  2. Smalt (MIT): the Java ports above.
+  3. musl libc 1.2.6 (Rich Felker et al.; MIT), as distributed in
+     Emscripten's system/lib/libc/musl and linked into the WhatsApp Web voip
+     module: expf, logf, log2f, powf and their data tables (Arm Limited;
+     MIT), exp and its data (Arm Limited; MIT), log10f (FreeBSD
+     e_log10f.c; Sun Microsystems notice), cos with __cos, __sin and
+     __rem_pio2, sinf and cosf with __sindf, __cosdf and __rem_pio2f, and
+     tanhf and expm1f (FreeBSD msun; Sun Microsystems notice):
+     internal.math.Musl; log10 (FreeBSD e_log10.c; Sun Microsystems notice):
+     internal.math.MuslLog.
+  4. musl libc 1.1.19 (Rich Felker et al.; MIT): log (src/math/log.c,
+     FreeBSD e_log.c; Sun Microsystems notice), the form the module links:
+     internal.math.MuslLog.
+  5. PFFFT (Julien Pommier, based on FFTPACKv4 of UCAR; FFTPACK licence),
+     the scalar forward and backward real transforms, through Smalt (MIT):
+     internal.decoder.Pffft.
+
+------------------------------------------------------------------------------
+libopus
+------------------------------------------------------------------------------
+
+Copyright 2001-2023 Xiph.Org, Skype Limited, Octasic,
+                    Jean-Marc Valin, Timothy B. Terriberry,
+                    CSIRO, Gregory Maxwell, Mark Borgerding,
+                    Erik de Castro Lopo, Mozilla, Amazon
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+- Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+- Neither the name of Internet Society, IETF or IETF Trust, nor the
+names of specific contributors, may be used to endorse or promote
+products derived from this software without specific prior written
+permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+Opus is subject to the royalty-free patent licenses which are
+specified at:
+
+Xiph.Org Foundation:
+https://datatracker.ietf.org/ipr/1524/
+
+Microsoft Corporation:
+https://datatracker.ietf.org/ipr/1914/
+
+Broadcom Corporation:
+https://datatracker.ietf.org/ipr/1526/
+
+------------------------------------------------------------------------------
+Smalt
+------------------------------------------------------------------------------
+
+MIT License
+
+Copyright (c) 2026 Alessandro Autiero
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------------
+
+Behavior, constants and tables observed in the shipped WhatsApp Web voip
+module, for interoperability, are not a port of any source code; PROVENANCE.md
+describes that exception and how it is recorded.
+
+------------------------------------------------------------------------------
+musl libc
+------------------------------------------------------------------------------
+
+musl as a whole is licensed under the following standard MIT license:
+
+Copyright (c) 2005-2020 Rich Felker, et al.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The single-precision exp, log, log2 and pow functions and their data
+(src/math/expf.c, exp2f_data.c, logf.c, logf_data.c, log2f.c,
+log2f_data.c, powf.c, powf_data.c) carry:
+
+    Copyright (c) 2017-2018, Arm Limited.
+    SPDX-License-Identifier: MIT
+
+src/math/exp.c and exp_data.c carry the Arm Limited notice above.
+src/math/log10f.c (origin: FreeBSD /usr/src/lib/msun/src/e_log10f.c),
+src/math/__cos.c, __sin.c, __rem_pio2.c, sinf.c, cosf.c, __sindf.c,
+__cosdf.c, __rem_pio2f.c, tanhf.c and expm1f.c (origin: FreeBSD msun) carry:
+
+    Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+    Developed at SunPro, a Sun Microsystems, Inc. business.
+    Permission to use, copy, modify, and distribute this
+    software is freely granted, provided that this notice
+    is preserved.
+
+src/math/log10.c (origin: FreeBSD /usr/src/lib/msun/src/e_log10.c) and
+musl 1.1.19's src/math/log.c (origin: FreeBSD /usr/src/lib/msun/src/e_log.c)
+carry:
+
+    Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+    Developed at SunSoft, a Sun Microsystems, Inc. business.
+    Permission to use, copy, modify, and distribute this
+    software is freely granted, provided that this notice
+    is preserved.
+
+------------------------------------------------------------------------------
+KISS FFT (as modified in libopus, celt/kiss_fft.c)
+------------------------------------------------------------------------------
+
+  Copyright (c) 2003-2004, Mark Borgerding
+  Lots of modifications by Jean-Marc Valin
+  Copyright (c) 2005-2007, Xiph.Org Foundation
+  Copyright (c) 2008,      Xiph.Org Foundation, CSIRO
+
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+   modification, are permitted provided that the following conditions are met:
+
+    * Redistributions of source code must retain the above copyright notice,
+       this list of conditions and the following disclaimer.
+    * Redistributions in binary form must reproduce the above copyright notice,
+       this list of conditions and the following disclaimer in the
+       documentation and/or other materials provided with the distribution.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  POSSIBILITY OF SUCH DAMAGE.
+
+This code is originally from Mark Borgerding's KISS-FFT but has been
+   heavily modified to better suit Opus
+
+------------------------------------------------------------------------------
+PFFFT
+------------------------------------------------------------------------------
+
+Copyright (c) 2013  Julien Pommier ( pommier@modartt.com )
+
+Based on original fortran 77 code from FFTPACKv4 from NETLIB
+(http://www.netlib.org/fftpack), authored by Dr Paul Swarztrauber
+of NCAR, in 1985.
+
+As confirmed by the NCAR fftpack software curators, the following
+FFTPACKv5 license applies to FFTPACKv4 sources. My changes are
+released under the same terms.
+
+FFTPACK license:
+
+http://www.cisl.ucar.edu/css/software/fftpack5/ftpk.html
+
+Copyright (c) 2004 the University Corporation for Atmospheric
+Research ("UCAR"). All rights reserved. Developed by NCAR's
+Computational and Information Systems Laboratory, UCAR,
+www.cisl.ucar.edu.
+
+Redistribution and use of the Software in source and binary forms,
+with or without modification, is permitted provided that the
+following conditions are met:
+
+- Neither the names of NCAR's Computational and Information Systems
+Laboratory, the University Corporation for Atmospheric Research,
+nor the names of its sponsors or contributors may be used to
+endorse or promote products derived from this Software without
+specific prior written permission.
+
+- Redistributions of source code must retain the above copyright
+notices, this list of conditions, and the disclaimer below.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions, and the disclaimer below in the
+documentation and/or other materials provided with the
+distribution.
+
+THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING, BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE CONTRIBUTORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES OR OTHER LIABILITY, WHETHER IN AN
+ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
+SOFTWARE.

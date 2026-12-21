@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    The oracle: runs the shipped WhatsApp Web voip module in the JVM through Chicory (module patcher, runtime host,
+    recipes, derivation runner, table extractor). Its source is public; it is never published as an artifact
+    (maven.deploy.skip; the sign profile's central-publishing-maven-plugin, which ignores it, excludes it by
+    artifactId, and this pom's sign profile builds no sources, javadoc or signatures for it). It never contains the
+    module: the host reads the pinned builds of builds.tsv from MLOW_ORACLE_DIR or from the snapshot store and refuses
+    any hash mismatch.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.github.auties00</groupId>
+        <artifactId>mlow-parent</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>mlow-oracle</artifactId>
+    <name>${project.groupId}:${project.artifactId}</name>
+    <description>mlow oracle: runs the shipped WhatsApp Web voip module to derive fixtures (not published)</description>
+
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <!-- The spike and the derivations hold the whole module in memory; keep the heap modest but sufficient -->
+        <mlow.test.jvmArgs>-Xmx1g</mlow.test.jvmArgs>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.dylibso.chicory</groupId>
+            <artifactId>runtime</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.dylibso.chicory</groupId>
+            <artifactId>compiler</artifactId>
+        </dependency>
+        <!-- Smalt's test kit: the module-backed tests skip through its Skip when no build is found -->
+        <dependency>
+            <groupId>com.github.auties00</groupId>
+            <artifactId>smalt-core</artifactId>
+            <version>${smalt.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <!-- builds.tsv stays at the top of the module, where a reader looks for it, and reaches the class path -->
+            <resource>
+                <directory>${project.basedir}</directory>
+                <includes>
+                    <include>builds.tsv</include>
+                </includes>
+                <targetPath>com/github/auties00/mlow/oracle</targetPath>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/recipes</directory>
+                <targetPath>com/github/auties00/mlow/oracle/recipes</targetPath>
+            </resource>
+        </resources>
+    </build>
+
+    <!-- Never published: under the release profile nothing is attached to the oracle (the parent's sign profile) -->
+    <profiles>
+        <profile>
+            <id>sign</id>
+            <activation>
+                <property>
+                    <name>performRelease</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <properties>
+                <maven.source.skip>true</maven.source.skip>
+                <maven.javadoc.skip>true</maven.javadoc.skip>
+                <gpg.skip>true</gpg.skip>
+            </properties>
+        </profile>
+    </profiles>
+</project>

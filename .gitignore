@@ -1,0 +1,50 @@
+# Maven
+target/
+*.class
+hs_err_pid*
+replay_pid*
+
+# IDEs
+.idea/
+*.iml
+.settings/
+.project
+.classpath
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.pyc
+
+# Node (the oracle's fallback runner)
+node_modules/
+
+# The shipped WhatsApp module, patched or not, its disassembly and its decompiled text are never committed
+# (PROVENANCE.md)
+*.wasm
+*.wat
+*.wast
+*.dis
+*.dcmp
+*.objdump
+# wasm2c's C translation of the module
+/oracle/**/*.c
+/oracle/**/*.h
+# A snapshot store's layout (<snapshot>/natives/<file>), should one be placed in the tree
+natives/
+
+# Oracle output: patched modules, run outputs, derivation scratch. Fixtures are committed only through a reviewed
+# re-derivation, under codec/src/test/resources/fixtures
+/oracle/out/
+/oracle/runs/
+/.derive/
+*.s16
+*.packets
+/*/.cifuzz-corpus/
+
+# The fixtures' probe parts are hosted test data (tools/testdata/README.md), never committed
+*.probes.mlfx.gz

@@ -1,0 +1,8 @@
+# mlow's exception model's bans (adapted from Smalt's tools/lint), checked by forbidden-apis in verify over the main
+# and the test code.
+
+@defaultMessage [unchecked-io] an I/O failure is the IOException it is: declare it, never wrap it in an UncheckedIOException
+java.io.UncheckedIOException
+
+@defaultMessage [cancellation] an interrupt is InterruptedException, never a CancellationException
+java.util.concurrent.CancellationException

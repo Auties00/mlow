@@ -1,0 +1,427 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    mlow-parent: the reactor and the parent of the codec and the oracle. It imports smalt-bom for the Smalt versions
+    and does not inherit smalt-build, whose url and scm metadata are Smalt's. The plugin versions and the compiler,
+    test and forbidden-apis configuration follow Smalt's root pom.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd"
+         child.project.url.inherit.append.path="false">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.github.auties00</groupId>
+    <artifactId>mlow-parent</artifactId>
+    <version>1.0.0</version>
+    <packaging>pom</packaging>
+    <name>${project.groupId}:${project.artifactId}</name>
+    <description>mlow: a pure-Java implementation of the MLow voice codec, built on Smalt</description>
+    <url>https://github.com/Auties00/mlow</url>
+
+    <developers>
+        <developer>
+            <name>Alessandro Autiero</name>
+            <email>alautiero@gmail.com</email>
+        </developer>
+    </developers>
+
+    <licenses>
+        <license>
+            <name>MIT License</name>
+            <url>https://www.opensource.org/licenses/mit-license.php</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
+    <scm child.scm.connection.inherit.append.path="false"
+         child.scm.developerConnection.inherit.append.path="false"
+         child.scm.url.inherit.append.path="false">
+        <url>https://github.com/Auties00/mlow/tree/master</url>
+        <connection>scm:git:https://github.com/Auties00/mlow.git</connection>
+        <developerConnection>scm:git:ssh://git@github.com/Auties00/mlow.git</developerConnection>
+    </scm>
+
+    <modules>
+        <module>codec</module>
+        <module>oracle</module>
+    </modules>
+
+    <properties>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <mlow.java.release>26</mlow.java.release>
+        <smalt.version>1.0.0</smalt.version>
+        <junit.version>5.13.4</junit.version>
+        <chicory.version>1.7.5</chicory.version>
+        <jazzer.version>0.30.0</jazzer.version>
+        <jmh.version>1.37</jmh.version>
+        <maven.clean.plugin.version>3.5.0</maven.clean.plugin.version>
+        <maven.compiler.plugin.version>3.15.0</maven.compiler.plugin.version>
+        <maven.surefire.plugin.version>3.5.4</maven.surefire.plugin.version>
+        <maven.jar.plugin.version>3.4.1</maven.jar.plugin.version>
+        <maven.install.plugin.version>3.1.4</maven.install.plugin.version>
+        <maven.deploy.plugin.version>3.1.4</maven.deploy.plugin.version>
+        <exec.plugin.version>3.1.0</exec.plugin.version>
+        <forbiddenapis.plugin.version>3.11</forbiddenapis.plugin.version>
+        <maven.gpg.plugin.version>3.2.7</maven.gpg.plugin.version>
+        <maven.source.plugin.version>3.3.1</maven.source.plugin.version>
+        <maven.javadoc.plugin.version>3.11.2</maven.javadoc.plugin.version>
+        <maven.staging.plugin.version>0.8.0</maven.staging.plugin.version>
+        <!-- false uploads and validates the release on the Central Portal, leaving the publish button to a human -->
+        <central.autoPublish>true</central.autoPublish>
+        <central.waitUntil>published</central.waitUntil>
+        <!-- Extra test JVM options: mvn test -Dmlow.test.jvmArgs=-Xmx256m -->
+        <mlow.test.jvmArgs></mlow.test.jvmArgs>
+        <!-- EnableDynamicAgentLoading: the fuzz tests' Jazzer attaches its agent at run time; jazzer.instrument: the
+             classes it instruments for coverage when fuzzing (JAZZER_FUZZ=1 and one -Dtest=Class#target) -->
+        <mlow.test.argLine>-XX:ErrorFile=target/hs_err_pid%p.log -XX:+EnableDynamicAgentLoading -Djazzer.instrument=com.github.auties00.mlow.** ${mlow.test.jvmArgs}</mlow.test.argLine>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>com.github.auties00</groupId>
+                <artifactId>smalt-bom</artifactId>
+                <version>${smalt.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter</artifactId>
+                <version>${junit.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.openjdk.jmh</groupId>
+                <artifactId>jmh-core</artifactId>
+                <version>${jmh.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.code-intelligence</groupId>
+                <artifactId>jazzer-junit</artifactId>
+                <version>${jazzer.version}</version>
+                <!-- JUnit comes from junit.version, not the older release jazzer-junit was built against -->
+                <exclusions>
+                    <exclusion>
+                        <groupId>org.junit.jupiter</groupId>
+                        <artifactId>*</artifactId>
+                    </exclusion>
+                    <exclusion>
+                        <groupId>org.junit.platform</groupId>
+                        <artifactId>*</artifactId>
+                    </exclusion>
+                </exclusions>
+            </dependency>
+            <dependency>
+                <groupId>com.dylibso.chicory</groupId>
+                <artifactId>runtime</artifactId>
+                <version>${chicory.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.dylibso.chicory</groupId>
+                <artifactId>compiler</artifactId>
+                <version>${chicory.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-clean-plugin</artifactId>
+                    <version>${maven.clean.plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-compiler-plugin</artifactId>
+                    <version>${maven.compiler.plugin.version}</version>
+                    <configuration>
+                        <release>${mlow.java.release}</release>
+                    </configuration>
+                    <executions>
+                        <!-- Doc comments the doclet would drop, and exported API naming a type its module does not export -->
+                        <execution>
+                            <id>default-compile</id>
+                            <configuration>
+                                <compilerArgs>
+                                    <arg>-Xlint:all,-processing,-requires-automatic</arg>
+                                    <arg>-Xdoclint:all/protected</arg>
+                                </compilerArgs>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <version>${maven.surefire.plugin.version}</version>
+                    <configuration>
+                        <argLine>${mlow.test.argLine}</argLine>
+                        <forkCount>1</forkCount>
+                        <reuseForks>true</reuseForks>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>${maven.jar.plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-install-plugin</artifactId>
+                    <version>${maven.install.plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-deploy-plugin</artifactId>
+                    <version>${maven.deploy.plugin.version}</version>
+                </plugin>
+                <!--
+                    Runs a main of src/main/java or src/test/java against the test class path:
+                    mvn -q -pl oracle -DskipTests test-compile exec:exec -Dexec.executable=java
+                        -Dexec.args="-cp %classpath com.github.auties00.mlow.oracle.Spike"
+                -->
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>exec-maven-plugin</artifactId>
+                    <version>${exec.plugin.version}</version>
+                    <configuration>
+                        <classpathScope>test</classpathScope>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>de.thetaphi</groupId>
+                    <artifactId>forbiddenapis</artifactId>
+                    <version>${forbiddenapis.plugin.version}</version>
+                </plugin>
+                <!-- The javadoc jar of the sign profile: the JDK's own block tags -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-javadoc-plugin</artifactId>
+                    <version>${maven.javadoc.plugin.version}</version>
+                    <configuration>
+                        <release>${mlow.java.release}</release>
+                        <quiet>true</quiet>
+                        <detectOfflineLinks>false</detectOfflineLinks>
+                        <tags>
+                            <tag>
+                                <name>apiNote</name>
+                                <placement>a</placement>
+                                <head>API Note:</head>
+                            </tag>
+                            <tag>
+                                <name>implSpec</name>
+                                <placement>a</placement>
+                                <head>Implementation Requirements:</head>
+                            </tag>
+                            <tag>
+                                <name>implNote</name>
+                                <placement>a</placement>
+                                <head>Implementation Note:</head>
+                            </tag>
+                        </tags>
+                    </configuration>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-source-plugin</artifactId>
+                    <version>${maven.source.plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-gpg-plugin</artifactId>
+                    <version>${maven.gpg.plugin.version}</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.sonatype.central</groupId>
+                    <artifactId>central-publishing-maven-plugin</artifactId>
+                    <version>${maven.staging.plugin.version}</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+            </plugin>
+            <!--
+                Smalt's bans, adapted from Smalt's tools/lint: no transcendental java.lang.Math method in the main
+                code (strict-math: its results may depend on the platform, and the codec must be bit-exact), and no
+                UncheckedIOException or CancellationException in the main and the test code (the exception model).
+            -->
+            <plugin>
+                <groupId>de.thetaphi</groupId>
+                <artifactId>forbiddenapis</artifactId>
+                <configuration>
+                    <failOnUnsupportedJava>false</failOnUnsupportedJava>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>strict-math</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <signaturesFiles>
+                                <signaturesFile>${maven.multiModuleProjectDirectory}/tools/lint/forbidden-math.txt</signaturesFile>
+                            </signaturesFiles>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>exception-model</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>check</goal>
+                            <goal>testCheck</goal>
+                        </goals>
+                        <configuration>
+                            <signaturesFiles>
+                                <signaturesFile>${maven.multiModuleProjectDirectory}/tools/lint/forbidden-exceptions.txt</signaturesFile>
+                            </signaturesFiles>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <!--
+            Publishing to Maven Central through the Central Portal, as Smalt publishes (Smalt's build/pom.xml): sources
+            and javadoc jars (skipped for the parent's pom packaging), GPG signatures, and the upload by
+            central-publishing-maven-plugin. Released by hand, from the root of the repository (CONTRIBUTING.md,
+            Releasing):
+                mvn clean deploy -Psign
+            -DperformRelease=true turns the profile on too. The command neither compiles nor runs the tests: CI on the
+            release commit is the gate. The upload takes every jar attached to a module and ignores maven.deploy.skip,
+            so this profile builds no test jar and unbinds every goal that resolves the test class path (Smalt's test
+            kit, core's test jar, is never published and need not be installed), and excludeArtifacts keeps the oracle
+            out: the bundle holds mlow (jar, sources, javadoc, pom) and the mlow-parent pom its pom names, each signed.
+            The oracle's own sign profile skips its sources, javadoc and signatures.
+            Credentials: a server with id "central" (a Central Portal user token) in settings.xml and the default key
+            of the local GPG keyring, whose passphrase GPG asks for; -Dgpg.keyname and -Dgpg.passphrase (the id of a
+            server in settings.xml that holds it) choose another key and passphrase.
+            "-Dcentral.autoPublish=false" "-Dcentral.waitUntil=validated" uploads and validates without publishing;
+            "-DskipPublishing=true" "-Dgpg.skip" stops at the bundle (target/central-publishing/central-bundle.zip).
+            Like install, deploy also copies every artifact into the local repository.
+        -->
+        <profile>
+            <id>sign</id>
+            <activation>
+                <property>
+                    <name>performRelease</name>
+                    <value>true</value>
+                </property>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-source-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>attach-sources</id>
+                                <goals>
+                                    <goal>jar-no-fork</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>attach-javadocs</id>
+                                <goals>
+                                    <goal>jar</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                        <configuration>
+                            <doclint>all,-missing</doclint>
+                            <failOnError>true</failOnError>
+                        </configuration>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-gpg-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>sign-artifacts</id>
+                                <phase>verify</phase>
+                                <goals>
+                                    <goal>sign</goal>
+                                </goals>
+                                <configuration>
+                                    <keyname>${gpg.keyname}</keyname>
+                                    <passphraseServerId>${gpg.passphrase}</passphraseServerId>
+                                    <gpgArguments>
+                                        <arg>--pinentry-mode</arg>
+                                        <arg>loopback</arg>
+                                    </gpgArguments>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <extensions>true</extensions>
+                        <configuration>
+                            <publishingServerId>central</publishingServerId>
+                            <autoPublish>${central.autoPublish}</autoPublish>
+                            <waitUntil>${central.waitUntil}</waitUntil>
+                            <excludeArtifacts>
+                                <excludeArtifact>mlow-oracle</excludeArtifact>
+                            </excludeArtifacts>
+                        </configuration>
+                    </plugin>
+                    <!-- No test is compiled or run, and nothing resolves the test class path -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>default-testCompile</id>
+                                <phase>none</phase>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>default-test</id>
+                                <phase>none</phase>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>de.thetaphi</groupId>
+                        <artifactId>forbiddenapis</artifactId>
+                        <executions>
+                            <execution>
+                                <id>exception-model</id>
+                                <phase>none</phase>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>
