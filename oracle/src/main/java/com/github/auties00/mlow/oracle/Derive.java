@@ -614,10 +614,12 @@ public final class Derive {
 
     private static Result stream(OracleSession s, Recipe r) throws IOException {
         Fixture.Writer w = new Fixture.Writer();
-        short[] input = Signals.generate(r.signal(), r.encoderRate());
+        int channels = r.rightSignal().isEmpty() ? 1 : 2;
+        short[] input = input(r, r.encoderRate());
         String inputSha = OracleBuilds.sha256(new Fixture.Body().s16(input, input.length).build());
         w.text(Fixture.META, "recipe=" + r.name() + "\nrecipe_sha256=" + r.sha256() + "\nsignal=" + r.signal()
-                + "\nencoder.rate=" + r.encoderRate() + "\nencoder.frame_ms=" + r.frameMs()
+                + (channels == 2 ? "\nsignal.right=" + r.rightSignal() : "")
+                + "\nencoder.rate=" + r.encoderRate() + "\nencoder.frame_ms=" + r.frameMsText()
                 + (r.maxBytes() != 4000 ? "\nencoder.max_bytes=" + r.maxBytes() : "") + "\ninput_sha256="
                 + inputSha + "\n");
         for (int i = 0; i < r.probes().size(); i++) {
@@ -628,11 +630,11 @@ public final class Derive {
         ProbeWriter probes = new ProbeWriter(s, r, w);
         s.sink(probes);
         boolean firstPass = true;
-        int frame = r.encoderRate() * r.frameMs() / 1000;
-        int count = input.length / frame;
+        int frame = r.frameSamples(r.encoderRate());
+        int count = input.length / channels / frame;
         w.text(Fixture.SECTION, "encode");
         probes.section(r.probeSections().contains("encode"));
-        int enc = s.encoderCreate(r.encoderRate(), 1, APPLICATION_VOIP);
+        int enc = s.encoderCreate(r.encoderRate(), channels, APPLICATION_VOIP);
         for (int[] c : r.encoderCtl()) {
             int ret = s.encoderCtl(enc, c[0], c[1]);
             if (ret != 0) {
@@ -646,15 +648,15 @@ public final class Derive {
         for (int p = 0; p < count; p++) {
             Integer switchRate = r.encoderSwitch().get(p);
             if (switchRate != null) {
-                enc = s.encoderCreate(switchRate, 1, APPLICATION_VOIP);
+                enc = s.encoderCreate(switchRate, channels, APPLICATION_VOIP);
                 for (int[] c : r.encoderCtl()) {
                     int ret = s.encoderCtl(enc, c[0], c[1]);
                     if (ret != 0) {
                         throw new IOException(r.name() + ": encoder request " + c[0] + "=" + c[1] + " returned " + ret);
                     }
                 }
-                source = Signals.generate(r.signal(), switchRate);
-                sourceFrame = switchRate * r.frameMs() / 1000;
+                source = input(r, switchRate);
+                sourceFrame = r.frameSamples(switchRate);
             }
             for (int[] c : r.schedule().getOrDefault(p, List.of())) {
                 int ret = s.encoderCtl(enc, c[0], c[1]);
@@ -663,9 +665,15 @@ public final class Derive {
                 }
             }
             probes.packet = p;
-            byte[] packet = s.encode(enc, source, p * sourceFrame, sourceFrame, r.maxBytes());
+            byte[] packet = s.encode(enc, source, p * sourceFrame * channels, sourceFrame, channels, r.maxBytes());
             Integer append = r.encoderAppend().get(p);
-            if (append != null) {
+            if (append != null && append < 0) {
+                if (-append >= packet.length) {
+                    throw new IOException(r.name() + ": packet " + p + " has " + packet.length + " bytes, "
+                            + -append + " to drop");
+                }
+                packet = java.util.Arrays.copyOf(packet, packet.length + append);
+            } else if (append != null) {
                 byte[] longer = java.util.Arrays.copyOf(packet, packet.length + append);
                 long state = 0x9E3779B97F4A7C15L * (p + 1);
                 for (int i = packet.length; i < longer.length; i++) {
@@ -677,6 +685,10 @@ public final class Derive {
                 }
                 packet = longer;
             }
+            byte[] given = r.decoderPackets().get(p);
+            if (given != null) {
+                packet = given.clone();
+            }
             packets.add(packet);
             w.record(Fixture.PACKET, new Fixture.Body().i32(p).bytes(packet).build());
             w.record(Fixture.ENC_RANGE, new Fixture.Body().i32(p).i32(s.encoderGet(enc, GET_FINAL_RANGE)).build());
@@ -684,8 +696,8 @@ public final class Derive {
         }
         long decoded = 0;
         for (int rate : r.decoderRates()) {
-            int out = rate * r.frameMs() / 1000;
-            int max = rate * 120 / 1000 * StrictMath.max(1, r.frameMs() / 120 + 1);
+            int out = r.frameSamples(rate);
+            int max = rate * 120 / 1000 * StrictMath.max(1, r.frameTenths() / 1200 + 1);
             short[] pcm = new short[max];
             for (Recipe.Pass pass : r.passes()) {
                 w.text(Fixture.SECTION, "decode " + rate + " " + pass.name());
@@ -746,6 +758,24 @@ public final class Derive {
         String summary = count + " packets, " + bytes + " bytes, TOCs " + tocs + ", " + decoded + " samples decoded, "
                 + w.count(Fixture.PROBE) + " probe records";
         return new Result(w.payload(), facts, summary);
+    }
+
+    /**
+     * Generates a recipe's input at a rate: its signal, or with a right signal the two interleaved, left first.
+     */
+    private static short[] input(Recipe r, int rate) {
+        short[] left = Signals.generate(r.signal(), rate);
+        if (r.rightSignal().isEmpty()) {
+            return left;
+        }
+        short[] right = Signals.generate(r.rightSignal(), rate);
+        int n = StrictMath.min(left.length, right.length);
+        short[] out = new short[2 * n];
+        for (int i = 0; i < n; i++) {
+            out[2 * i] = left[i];
+            out[2 * i + 1] = right[i];
+        }
+        return out;
     }
 
     /** Writes the probe records of the recipe's probes. */

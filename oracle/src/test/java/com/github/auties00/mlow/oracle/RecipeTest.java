@@ -50,6 +50,45 @@ class RecipeTest {
         }
 
         @Test
+        @DisplayName("given packets, a stereo input, appends and drops, and fractional frame durations")
+        void inputs() throws IOException {
+            Recipe r = Recipe.parse("t", """
+                    signal = spike seed=1
+                    signal.right = noise seed=2
+                    encoder.frame_ms = 2.5
+                    encoder.append = 3:5 4:-2
+                    decoder.rate = 16000
+                    decoder.packet = 7 9a02c1
+                    decoder.packet = 9 00
+                    decode = plain
+                    """);
+            assertEquals("noise seed=2", r.rightSignal());
+            assertEquals(25, r.frameTenths());
+            assertEquals(40, r.frameSamples(16000));
+            assertEquals("2.5", r.frameMsText());
+            assertEquals(-2, r.encoderAppend().get(4));
+            assertEquals(List.of(7, 9), List.copyOf(r.decoderPackets().keySet()));
+            assertEquals(List.of((byte) 0x9a, (byte) 0x02, (byte) 0xc1),
+                    List.of(r.decoderPackets().get(7)[0], r.decoderPackets().get(7)[1], r.decoderPackets().get(7)[2]));
+            Recipe plain = Recipe.parse("t", "signal = speech\ndecoder.rate = 16000\ndecode = plain\n");
+            assertEquals("", plain.rightSignal());
+            assertEquals("60", plain.frameMsText());
+            assertEquals(960, plain.frameSamples(16000));
+        }
+
+        @Test
+        @DisplayName("refuses frame durations opus_encode does not take and malformed given packets")
+        void refusesInputs() {
+            String base = "signal = speech\ndecoder.rate = 16000\ndecode = plain\n";
+            assertThrows(IOException.class, () -> Recipe.parse("t", base + "encoder.frame_ms = 3\n"));
+            assertThrows(IOException.class, () -> Recipe.parse("t", base + "encoder.frame_ms = 2.25\n"));
+            assertThrows(IOException.class, () -> Recipe.parse("t", base + "decoder.packet = 1 9a0\n"));
+            assertThrows(IOException.class, () -> Recipe.parse("t", base + "decoder.packet = 1\n"));
+            assertThrows(IOException.class,
+                    () -> Recipe.parse("t", base + "decoder.packet = 1 00\ndecoder.packet = 1 01\n"));
+        }
+
+        @Test
         @DisplayName("every recipe of the index")
         void index() throws IOException {
             List<String> names = Recipe.names();

@@ -358,11 +358,27 @@ public final class OracleSession {
      * @throws IOException if the module returns an error
      */
     public byte[] encode(int st, short[] pcm, int offset, int frame, int maxBytes) throws IOException {
-        int in = malloc(2 * frame);
+        return encode(st, pcm, offset, frame, 1, maxBytes);
+    }
+
+    /**
+     * Encodes one frame of interleaved samples with {@code opus_encode}.
+     *
+     * @param st the encoder
+     * @param pcm the samples, interleaved
+     * @param offset the first sample
+     * @param frame the samples per channel
+     * @param channels the encoder's channel count
+     * @param maxBytes the packet capacity ({@code max_data_bytes}), positive
+     * @return the packet
+     * @throws IOException if the module returns an error
+     */
+    public byte[] encode(int st, short[] pcm, int offset, int frame, int channels, int maxBytes) throws IOException {
+        int in = malloc(2 * frame * channels);
         int out = malloc(maxBytes);
         try {
-            byte[] b = new byte[2 * frame];
-            for (int i = 0; i < frame; i++) {
+            byte[] b = new byte[2 * frame * channels];
+            for (int i = 0; i < frame * channels; i++) {
                 short s = pcm[offset + i];
                 b[2 * i] = (byte) s;
                 b[2 * i + 1] = (byte) (s >> 8);

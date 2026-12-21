@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,19 +25,24 @@ import java.util.TreeMap;
  *                                    rodata (ranges of the static data)
  * range = name 1157344 64            a rodata range: its name, its address in build nov, its length in bytes
  * signal = speech seed=1 seconds=4   a {@link Signals} kind and its parameters
+ * signal.right = noise seed=2        a second signal, the right channel of a stereo encoder's input (the left
+ *                                    one being signal); without it the encoder has one channel
  * encoder.rate = 16000               the encoder's input rate
- * encoder.frame_ms = 60              samples per opus_encode call, in ms
+ * encoder.frame_ms = 60              samples per opus_encode call, in ms: 2.5, 5, 10, 20, 40, 60, 80, 100, 120
  * encoder.max_bytes = 4000           the packet capacity each opus_encode call gets (its max_data_bytes)
  * encoder.ctl = 4050=1 4002=16000    opus_encoder_ctl requests, in order, after opus_encoder_init
  * encoder.schedule = 20:4002=8000    requests issued before the packet of the given index; a bare R=V
  *                                    after P:R=V belongs to the same packet
- * encoder.append = 22:20 40:3         bytes appended to the encoder's packet of the given index (SplitMix64 bytes
- *                                    seeded by the index), for frames the module reads past
+ * encoder.append = 22:20 40:-3       bytes appended to the encoder's packet of the given index (SplitMix64 bytes
+ *                                    seeded by the index), for frames the module reads past; a negative count
+ *                                    drops that many bytes from the packet's end instead
  * encoder.switch = 22:16000 44:48000 before the packet of the given index, a new encoder at the given input rate
  *                                    (the same requests after init), fed the same signal generated at that rate
  *                                    from the same time on; the decoders see one stream
  * decoder.rate = 16000               the decoder's output rate; repeat for several decoders
  * decoder.ctl = 4050=1               opus_decoder_ctl requests after opus_decoder_create
+ * decoder.packet = 12 9a02c1...      the bytes, in hex, the decoders get as the packet of the given index in place
+ *                                    of the encoder's (after any append); repeat for several packets
  * decode = plain                     a decode pass: plain, every N K, burst START LENGTH, random SEED PERCENT,
  *                                    fec N K (lost like every N K, recovered from the next packet's LBRR),
  *                                    gaps N K MS,MS,... (lost like every N K, each loss concealing the next
@@ -56,12 +62,14 @@ import java.util.TreeMap;
  * @param text the recipe's text, as read
  * @param kind {@code stream}, {@code tables} or {@code rodata}
  * @param signal the signal spec
+ * @param rightSignal the signal spec of a stereo input's right channel, or empty for a mono input
  * @param encoderRate the encoder's input rate
- * @param frameMs the frame duration of each encode call, in ms
+ * @param frameTenths the frame duration of each encode call, in tenths of a millisecond
  * @param encoderCtl the encoder requests after init, as request and value pairs
  * @param schedule the requests before given packets, by packet index
  * @param encoderSwitch the input rate of a new encoder before given packets, by packet index
- * @param encoderAppend the bytes appended to given packets, by packet index
+ * @param encoderAppend the bytes appended to given packets (negative: dropped from their end), by packet index
+ * @param decoderPackets the bytes the decoders get in place of given packets, by packet index
  * @param decoderRates the output rates of the decoders to run
  * @param decoderCtl the decoder requests after create
  * @param passes the decode passes
@@ -70,10 +78,10 @@ import java.util.TreeMap;
  * @param probeSections where probes record: {@code encode}, {@code first-decode}, {@code all-decodes}
  * @param maxBytes the packet capacity of each encode call, 4000 by default
  */
-public record Recipe(String name, String text, String kind, String signal, int encoderRate, int frameMs,
-                     List<int[]> encoderCtl, SortedMap<Integer, List<int[]>> schedule,
+public record Recipe(String name, String text, String kind, String signal, String rightSignal, int encoderRate,
+                     int frameTenths, List<int[]> encoderCtl, SortedMap<Integer, List<int[]>> schedule,
                      SortedMap<Integer, Integer> encoderSwitch, SortedMap<Integer, Integer> encoderAppend,
-                     List<Integer> decoderRates,
+                     SortedMap<Integer, byte[]> decoderPackets, List<Integer> decoderRates,
                      List<int[]> decoderCtl, List<Pass> passes, List<Probe> probes, int probeLimit,
                      List<String> probeSections, int maxBytes) {
     /**
@@ -145,8 +153,10 @@ public record Recipe(String name, String text, String kind, String signal, int e
         }
     }
 
-    private static final List<String> SINGLE_KEYS = List.of("kind", "signal", "encoder.rate", "encoder.frame_ms",
-            "encoder.max_bytes", "probe.limit", "probe.sections");
+    private static final List<String> SINGLE_KEYS = List.of("kind", "signal", "signal.right", "encoder.rate",
+            "encoder.frame_ms", "encoder.max_bytes", "probe.limit", "probe.sections");
+    /** The frame durations {@code opus_encode} takes, in tenths of a millisecond. */
+    private static final List<Integer> FRAME_TENTHS = List.of(25, 50, 100, 200, 400, 600, 800, 1000, 1200);
     private static final List<String> SECTIONS = List.of("encode", "first-decode", "all-decodes");
 
     /**
@@ -206,6 +216,7 @@ public record Recipe(String name, String text, String kind, String signal, int e
         SortedMap<Integer, List<int[]>> schedule = new TreeMap<>();
         SortedMap<Integer, Integer> encoderSwitch = new TreeMap<>();
         SortedMap<Integer, Integer> encoderAppend = new TreeMap<>();
+        SortedMap<Integer, byte[]> decoderPackets = new TreeMap<>();
         List<Integer> decoderRates = new ArrayList<>();
         List<int[]> decoderCtl = new ArrayList<>();
         List<Pass> passes = new ArrayList<>();
@@ -262,6 +273,16 @@ public record Recipe(String name, String text, String kind, String signal, int e
                     }
                     case "decoder.rate" -> decoderRates.add(Integer.parseInt(value));
                     case "decoder.ctl" -> decoderCtl.addAll(requests(value));
+                    case "decoder.packet" -> {
+                        String[] f = value.split("\\s+");
+                        if (f.length != 2 || f[1].length() % 2 != 0 || f[1].isEmpty()) {
+                            throw new IllegalArgumentException("decoder.packet needs an index and an even count of "
+                                    + "hex digits: " + value);
+                        }
+                        if (decoderPackets.put(Integer.parseInt(f[0]), HexFormat.of().parseHex(f[1])) != null) {
+                            throw new IllegalArgumentException("packet " + f[0] + " given twice");
+                        }
+                    }
                     case "decode" -> passes.add(pass(value));
                     case "probe" -> probes.add(probe(value));
                     case "range" -> range(value);
@@ -291,10 +312,21 @@ public record Recipe(String name, String text, String kind, String signal, int e
         if (kind.equals("stream") && (!single.containsKey("signal") || decoderRates.isEmpty() || passes.isEmpty())) {
             throw new IOException(name + ": a stream recipe needs signal, decoder.rate and decode");
         }
+        int frameTenths;
+        try {
+            frameTenths = new java.math.BigDecimal(single.getOrDefault("encoder.frame_ms", "60"))
+                    .movePointRight(1).intValueExact();
+        } catch (ArithmeticException | NumberFormatException e) {
+            throw new IOException(name + ": bad encoder.frame_ms " + single.get("encoder.frame_ms"), e);
+        }
+        if (!FRAME_TENTHS.contains(frameTenths)) {
+            throw new IOException(name + ": encoder.frame_ms " + single.get("encoder.frame_ms")
+                    + " is not a duration opus_encode takes");
+        }
         return new Recipe(name, text, kind, single.getOrDefault("signal", ""),
-                Integer.parseInt(single.getOrDefault("encoder.rate", "16000")),
-                Integer.parseInt(single.getOrDefault("encoder.frame_ms", "60")), encoderCtl, schedule, encoderSwitch,
-                encoderAppend, decoderRates,
+                single.getOrDefault("signal.right", ""),
+                Integer.parseInt(single.getOrDefault("encoder.rate", "16000")), frameTenths, encoderCtl, schedule,
+                encoderSwitch, encoderAppend, decoderPackets, decoderRates,
                 decoderCtl, passes, probes, Integer.parseInt(single.getOrDefault("probe.limit", "400")),
                 sections, Integer.parseInt(single.getOrDefault("encoder.max_bytes", "4000")));
     }
@@ -433,6 +465,22 @@ public record Recipe(String name, String text, String kind, String signal, int e
             return new Capture("mem", arg, type, -1, Integer.parseInt(count), offset);
         }
         throw new IllegalArgumentException("unknown capture " + s);
+    }
+
+    /**
+     * {@return the samples of one encode call at a rate}
+     *
+     * @param rate the input rate
+     */
+    public int frameSamples(int rate) {
+        return rate * frameTenths / 10000;
+    }
+
+    /**
+     * {@return the frame duration as a fixture's metadata records it: whole milliseconds without a fraction}
+     */
+    public String frameMsText() {
+        return frameTenths % 10 == 0 ? Integer.toString(frameTenths / 10) : frameTenths / 10 + "." + frameTenths % 10;
     }
 
     /**
