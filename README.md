@@ -53,7 +53,7 @@ only to train an [AOT cache](#aot-caches).
 <dependency>
     <groupId>com.github.auties00</groupId>
     <artifactId>mlow</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
 </dependency>
 ```
 
@@ -66,7 +66,7 @@ Kotlin DSL:
 repositories { mavenCentral() }
 
 dependencies {
-    implementation("com.github.auties00:mlow:1.0.0")
+    implementation("com.github.auties00:mlow:1.1.0")
 }
 ```
 
@@ -76,7 +76,7 @@ Groovy DSL:
 repositories { mavenCentral() }
 
 dependencies {
-    implementation 'com.github.auties00:mlow:1.0.0'
+    implementation 'com.github.auties00:mlow:1.1.0'
 }
 ```
 
