@@ -65,7 +65,6 @@ class HighbandAnalysisTest {
             var c = calls(recipe, enter(recipe), EXIT);
             var h = new HighbandAnalysis();
             var indices = new int[2];
-            var modes = new int[3];
             for (var i = 0; i < c.size(); i++) {
                 var in = c.in(i);
                 var type = in.get(0).getInt(0);
@@ -73,21 +72,21 @@ class HighbandAnalysisTest {
                 var lowBitrate = in.get(2).getInt(0) != 0;
                 var blocks = in.get(3).getInt(0);
                 var bitrate = in.get(4).getInt(0);
-                var mode = in.get(5).getInt(0);
+                var where = recipe + " call " + i;
+                // The main encoder calls the analysis in its plain mode only; the other modes serve the RED encoder.
+                assertEquals(1, in.get(5).getInt(0), where + " mode");
                 load(in.get(6), h);
                 var store = floats(in.get(7));
                 h.encode(indices, store, 0, type, predicted, lowBitrate, floats(in.get(8)), 16, floats(in.get(9)), 0,
-                        blocks, bitrate, mode);
-                var where = recipe + " call " + i + " mode " + mode;
+                        blocks, bitrate);
                 var o = c.out(i);
                 assertFloats(o.get(0), h.signal, 0, HighbandAnalysis.SIGNAL, where + " signal");
                 assertEquals(o.get(0).getInt(1792), h.context, where + " context");
                 assertEquals(o.get(1).getInt(0), indices[0], where + " level index");
                 assertEquals(o.get(1).getInt(4), indices[1], where + " envelope index");
                 assertFloats(o.get(2), store, 0, HighbandAnalysis.STORE, where + " store");
-                modes[Math.min(mode, 2)]++;
             }
-            assertTrue(modes[1] > 0, "the plain mode is covered");
+            assertTrue(c.size() > 0, recipe + " records calls");
         }
     }
 
@@ -131,9 +130,9 @@ class HighbandAnalysisTest {
                 var low = floats(in.get(8));
                 var high = floats(in.get(9));
                 original.encode(a, storeA, 0, in.get(0).getInt(0), in.get(1).getInt(0) != 0, in.get(2).getInt(0) != 0,
-                        low, 16, high, 0, in.get(3).getInt(0), in.get(4).getInt(0), in.get(5).getInt(0));
+                        low, 16, high, 0, in.get(3).getInt(0), in.get(4).getInt(0));
                 copy.encode(b, storeB, 0, in.get(0).getInt(0), in.get(1).getInt(0) != 0, in.get(2).getInt(0) != 0,
-                        low, 16, high, 0, in.get(3).getInt(0), in.get(4).getInt(0), in.get(5).getInt(0));
+                        low, 16, high, 0, in.get(3).getInt(0), in.get(4).getInt(0));
                 var where = recipe + " call " + i;
                 assertEquals(c.out(i).get(1).getInt(0), a[0], where);
                 assertEquals(c.out(i).get(1).getInt(4), a[1], where);

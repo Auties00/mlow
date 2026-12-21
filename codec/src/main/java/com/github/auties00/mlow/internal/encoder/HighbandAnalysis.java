@@ -108,13 +108,13 @@ public final class HighbandAnalysis {
     }
 
     /**
-     * Chooses a frame's high-band indices. In the redundancy mode with a store, the lags and levels are taken from
-     * the store instead of being measured, and the signal state is left as it is.
+     * Chooses a frame's high-band indices and writes its redundancy store ({@code mlow_encode_highband} in its plain
+     * mode, mode 1, the main encoder's; its other modes serve the module's secondary RED encoder, which is out of
+     * scope).
      *
      * @param indices receives the levels index at {@code indices[0]} and the envelope index at {@code indices[1]}
-     * @param store the frame's redundancy store, {@link #STORE} floats, or {@code null}; written in the plain mode
-     *              (with two blocks, its last two level slots take the module's scratch values: the last block's
-     *              filtered high-band samples 2 and 3)
+     * @param store the frame's redundancy store, {@link #STORE} floats, written (with two blocks, its last two level
+     *              slots take the module's scratch values: the last block's filtered high-band samples 2 and 3)
      * @param storeOffset the index of its first float
      * @param type the frame type, 0 or 1
      * @param predicted whether the envelope's weights are predicted from {@link #context} (with the low-bitrate
@@ -126,24 +126,19 @@ public final class HighbandAnalysis {
      * @param highOffset the index of its first sample
      * @param blocks the number of 80-sample blocks, 2 or 4
      * @param bitrate the bitrate, in bits per second
-     * @param mode 1 for the plain mode (which writes the store), 2 for the redundancy mode, any other value for a
-     *             measurement that neither reads nor writes the store
      */
     public void encode(int[] indices, float[] store, int storeOffset, int type, boolean predicted,
                        boolean lowBitrate, float[] low, int lowOffset, float[] high, int highOffset, int blocks,
-                       int bitrate, int mode) {
+                       int bitrate) {
         var four = blocks == 4;
         var windowLength = blocks == 2 ? 304 : 448;
         var kept = windowLength - 80 * blocks;
-        var measure = store == null || mode != 2;
         var lowRate = lowBitrate ? 1 : 0;
-        if (measure) {
-            System.arraycopy(signal, 80 * blocks, signal, 0, kept);
-            System.arraycopy(high, highOffset, signal, kept, 80 * blocks);
-            LpcAnalysis.window(signal, 0, windowed, 0, windowLength, blocks == 2 ? 10 : 20, false, true);
-            lpc.analyze(windowed, 0, windowLength, 0.0f, null, 0, autocorrelation, 4, power);
-            autocorrelation[0] = autocorrelation[0] * 0x1.00418ap+0;
-        }
+        System.arraycopy(signal, 80 * blocks, signal, 0, kept);
+        System.arraycopy(high, highOffset, signal, kept, 80 * blocks);
+        LpcAnalysis.window(signal, 0, windowed, 0, windowLength, blocks == 2 ? 10 : 20, false, true);
+        lpc.analyze(windowed, 0, windowLength, 0.0f, null, 0, autocorrelation, 4, power);
+        autocorrelation[0] = autocorrelation[0] * 0x1.00418ap+0;
         var entries = Tables.s16(TableRoles.HIGHBAND_SECOND_ENTRIES + 4 * type + 2 * lowRate);
         int weights;
         if (predicted && lowBitrate) {
@@ -152,14 +147,9 @@ public final class HighbandAnalysis {
         } else {
             weights = Tables.i32(SECOND + 8 * type + 4 * lowRate + 76);
         }
-        var keep = mode != 1 || store == null;
         var codebook = Tables.i32(SECOND + 8 * type + 4 * lowRate + 24);
-        if (measure) {
-            for (var i = 0; i < 5; i++) {
-                lags[i] = (float) autocorrelation[i];
-            }
-        } else {
-            System.arraycopy(store, storeOffset, lags, 0, 5);
+        for (var i = 0; i < 5; i++) {
+            lags[i] = (float) autocorrelation[i];
         }
         var chosen = 0;
         if (entries > 0) {
@@ -176,9 +166,7 @@ public final class HighbandAnalysis {
             }
         }
         indices[1] = chosen;
-        if (!keep) {
-            System.arraycopy(lags, 0, store, storeOffset, 5);
-        }
+        System.arraycopy(lags, 0, store, storeOffset, 5);
         var layout = (four ? 16 : 0) + 8 * type + 4 * lowRate;
         var scale = Tables.f32(TableRoles.HIGHBAND_LEVEL_SCALE + layout);
         float slope;
@@ -190,55 +178,49 @@ public final class HighbandAnalysis {
         } else {
             slope = 1.0f / (Musl.expf(-x) + 1.0f);
         }
-        if (measure) {
-            if (blocks > 0) {
-                var exponent = 1.0f - ((1.0f - scale) * slope);
-                var lowSum = 0.0f;
-                for (var b = 0; b < blocks; b++) {
-                    var at = lowOffset + 80 * b;
-                    for (var n = 0; n < 80; n++) {
-                        var acc = 0.0f;
-                        for (var k = 0; k < 10; k++) {
-                            acc = Tables.f32(TableRoles.HIGHBAND_MEASURE + 4 * k) * low[at + n - k] + acc;
-                        }
-                        filtered[n] = acc;
+        if (blocks > 0) {
+            var exponent = 1.0f - ((1.0f - scale) * slope);
+            var lowSum = 0.0f;
+            for (var b = 0; b < blocks; b++) {
+                var at = lowOffset + 80 * b;
+                for (var n = 0; n < 80; n++) {
+                    var acc = 0.0f;
+                    for (var k = 0; k < 10; k++) {
+                        acc = Tables.f32(TableRoles.HIGHBAND_MEASURE + 4 * k) * low[at + n - k] + acc;
                     }
-                    var e = energy();
-                    lowEnergy[b] = e;
-                    at = kept + 80 * b;
-                    for (var n = 0; n < 80; n++) {
-                        var acc = 0.0f;
-                        for (var k = 0; k < 4; k++) {
-                            acc = Tables.f32(TableRoles.HIGHBAND_SHAPE + 4 * k) * signal[at + n - k] + acc;
-                        }
-                        filtered[n] = acc;
+                    filtered[n] = acc;
+                }
+                var e = energy();
+                lowEnergy[b] = e;
+                at = kept + 80 * b;
+                for (var n = 0; n < 80; n++) {
+                    var acc = 0.0f;
+                    for (var k = 0; k < 4; k++) {
+                        acc = Tables.f32(TableRoles.HIGHBAND_SHAPE + 4 * k) * signal[at + n - k] + acc;
                     }
-                    highEnergy[b] = energy();
-                    lowSum = lowSum + e;
+                    filtered[n] = acc;
                 }
-                var mean = lowSum / (float) blocks;
-                for (var b = 0; b < blocks; b++) {
-                    var e = lowEnergy[b];
-                    var bits = Float.floatToRawIntBits(mean / (e + 0x1.197998p-40f)) - 1064866805;
-                    var power = Libm.truncate((exponent * (float) bits) + 0x1.fbc4ap+29f);
-                    e = e * Float.intBitsToFloat(power);
-                    lowEnergy[b] = e;
-                    var ratio = highEnergy[b] / (e + 0x1.b7cdfep-34f);
-                    ratio = ratio < 0x1.c9089p+2f ? ratio : 0x1.c9089p+2f;
-                    levels[b] = (Musl.powf(ratio, 0x1.99999ap-3f) + -1.0f) / 0x1.99999ap-3f;
-                }
-                // The module keeps the levels where it filtered the blocks: the slots past the last block hold the
-                // last block's filtered high band, and the store receives all four.
-                for (var b = blocks; b < 4; b++) {
-                    levels[b] = filtered[b];
-                }
+                highEnergy[b] = energy();
+                lowSum = lowSum + e;
             }
-        } else {
-            System.arraycopy(store, storeOffset + 5, levels, 0, 4);
+            var mean = lowSum / (float) blocks;
+            for (var b = 0; b < blocks; b++) {
+                var e = lowEnergy[b];
+                var bits = Float.floatToRawIntBits(mean / (e + 0x1.197998p-40f)) - 1064866805;
+                var power = Libm.truncate((exponent * (float) bits) + 0x1.fbc4ap+29f);
+                e = e * Float.intBitsToFloat(power);
+                lowEnergy[b] = e;
+                var ratio = highEnergy[b] / (e + 0x1.b7cdfep-34f);
+                ratio = ratio < 0x1.c9089p+2f ? ratio : 0x1.c9089p+2f;
+                levels[b] = (Musl.powf(ratio, 0x1.99999ap-3f) + -1.0f) / 0x1.99999ap-3f;
+            }
+            // The module keeps the levels where it filtered the blocks: the slots past the last block hold the
+            // last block's filtered high band, and the store receives all four.
+            for (var b = blocks; b < 4; b++) {
+                levels[b] = filtered[b];
+            }
         }
-        if (!keep) {
-            System.arraycopy(levels, 0, store, storeOffset + 5, 4);
-        }
+        System.arraycopy(levels, 0, store, storeOffset + 5, 4);
         var gains = Tables.i32(FIRST + layout + 4);
         var rates = Tables.i32(FIRST + layout + 76);
         var count = Tables.i32(TableRoles.HIGHBAND_FIRST_ENTRIES + layout);

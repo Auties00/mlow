@@ -624,7 +624,7 @@ final class FrameEncoder {
     void encodeHighband(EncoderControl c, int f, boolean continues, int type, float[] low, int lowOffset) {
         band.context = parameters.highband;
         band.encode(highband, highbandStore, f * HighbandAnalysis.STORE, type, continues, lowBitrate != 0, low,
-                lowOffset, high, f * frameLength, units, c.bitrate, 1);
+                lowOffset, high, f * frameLength, units, c.bitrate);
     }
 
     /**
