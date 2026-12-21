@@ -1,0 +1,11 @@
+# Internal rate switches 32 to 16 to 32 kHz as switch-swb48k, with the decoder cutoff 12000 Hz (the resampler from
+# 32 kHz at 48 kHz output, the low-pass memories cleared by the switch), decoded at 48 and 16 kHz
+signal = speech seed=21 seconds=4
+encoder.rate = 48000
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=16000 4016=1 4022=1 4050=1 4076=1
+encoder.switch = 22:16000 44:48000
+decoder.rate = 48000
+decoder.rate = 16000
+decoder.ctl = 4050=1 4074=12000
+decode = plain
+decode = every 7 3

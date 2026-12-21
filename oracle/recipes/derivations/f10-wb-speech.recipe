@@ -1,0 +1,8 @@
+# Wideband speech in 10 ms packets (one 160-sample frame, two subframes), 32 kbps, DTX off, plain and with losses
+signal = speech seed=31 seconds=2
+encoder.frame_ms = 10
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=32000 4016=0 4022=1 4050=1 4076=1 4080=10
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3

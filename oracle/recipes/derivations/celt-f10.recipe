@@ -1,0 +1,11 @@
+# CELT in 10 ms frames: the spike signal at 64 kbps, CELT forced (11002, OPUS_SET_FORCE_MODE), 10 ms packets,
+# decoded at 16 and 48 kHz, plain, with losses (spans of 2.5 to 15 ms) and with recovery from the next packet
+signal = spike seed=3 seconds=3
+encoder.frame_ms = 10
+encoder.ctl = 4010=9 4002=64000 4016=1 4050=1 4080=10 11002=1002
+decoder.rate = 16000
+decoder.rate = 48000
+decoder.ctl = 4050=1
+decode = plain
+decode = gaps 7 3 2.5,5,7.5,10,15
+decode = fec 7 3

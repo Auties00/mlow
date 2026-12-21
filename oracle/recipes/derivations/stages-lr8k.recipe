@@ -1,0 +1,12 @@
+# Decoder stage probes on low-bitrate speech (8 kbps, 60 ms, DTX on): the parameter record of every frame, and the
+# LSF interpolation and conversion to filters (two subframes per frame)
+signal = speech seed=2 seconds=4
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=8000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+probe = mlow_decode_parameters exit mem(arg9,u8,1416)
+probe = mlow_lsf_interpolate_to_lpc enter mem(arg0,f32,16), mem(arg1,f32,16), arg4
+probe = mlow_lsf_interpolate_to_lpc exit mem(arg5,f32,34), mem(arg1,f32,16)
+probe.limit = 1000
+probe.sections = first-decode

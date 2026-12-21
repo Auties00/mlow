@@ -1,0 +1,26 @@
+# Decoder stage probes on low-bitrate speech (8 kbps, 60 ms, DTX on), as stages-lr8k: the libm functions the decoder
+# calls (argument at the entry, result at the exit), with every seventh packet lost so that concealment and its
+# recovery run, the excitation of each subframe (its state, inputs and output),
+# the synthesis of each subframe (excitation and filter in, output out) and the conversion to 16 bits
+signal = speech seed=2 seconds=4
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=8000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = every 7 3
+probe = expf enter arg0
+probe = expf exit ret
+probe = logf enter arg0
+probe = logf exit ret
+probe = log2f enter arg0
+probe = log2f exit ret
+probe = powf enter arg0, arg1
+probe = powf exit ret
+probe = mlow_log10f_approx enter arg0
+probe = mlow_log10f_approx exit ret
+probe = mlow_excitation_subframe enter arg2, arg3, arg4, arg5, arg6, arg8, mem(arg0,u8,56), mem(arg1,f32,arg2), mem(arg7,f32,16)
+probe = mlow_excitation_subframe exit mem(arg0,u8,56), mem(arg1,f32,arg2), mem(arg9,f32,arg2)
+probe = mlow_lpc_synthesis16 enter arg1, mem(arg0,f32,arg1), mem(arg2,f32,17)
+probe = mlow_lpc_synthesis16 exit mem(arg3,f32,arg1)
+probe = mlow_float_to_s16_32767 enter arg2, mem(arg0,f32,arg2)
+probe.limit = 3000
+probe.sections = first-decode

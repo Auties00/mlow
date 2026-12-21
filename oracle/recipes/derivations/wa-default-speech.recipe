@@ -1,0 +1,7 @@
+# Speech with the wrapper's defaults: complexity 1, bitrate left on auto (no 4002), DTX on, no FEC
+signal = speech seed=16 seconds=4
+encoder.ctl = 4024=3001 4012=0 4010=1 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3

@@ -1,0 +1,11 @@
+# Encoder stage probes: the voice activity detector's per-chunk results on speech with pauses (16 kbps, 60 ms, DTX
+# on, complexity 1: no tonality analysis), with the analysis verdict it was given
+signal = speech seed=1 seconds=4
+encoder.ctl = 4024=3001 4012=0 4010=1 4002=16000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+probe = mlow_encoder_front_end enter arg5, arg6, arg7
+probe = mlow_encoder_front_end exit mem(arg2,u8,60)
+probe.sections = encode
+probe.limit = 3000

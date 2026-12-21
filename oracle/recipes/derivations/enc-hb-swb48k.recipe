@@ -1,0 +1,21 @@
+# Encoder stage probes on 48 kHz speech (the 32 kHz layout, 16 kbps, 60 ms): the band split, the high band's
+# analysis and quantization, and the LPC analysis of both bands
+signal = speech seed=15 seconds=2.5
+encoder.rate = 48000
+encoder.ctl = 4024=3001 4012=1 4010=9 4002=16000 4016=1 4022=1 4050=1 4076=1 4014=10
+decoder.rate = 48000
+decoder.ctl = 4050=1
+decode = plain
+probe = mlow_highband_split enter arg1, mem(arg0,f32,arg1), mem(arg4,f32,8)
+probe = mlow_highband_split exit mem(arg2,f32,arg1), mem(arg3,f32,arg1), mem(arg4,f32,8)
+probe = mlow_encode_highband enter arg3, arg4, arg5, arg8, arg9, arg10, mem(arg0,u8,1796), mem(arg2,u8,36), mem(arg6+-64,f32,336), mem(arg7,f32,320)
+probe = mlow_encode_highband exit mem(arg0,u8,1796), mem(arg1,i32,2), mem(arg2,u8,36)
+probe = mlow_analysis_window enter arg2, arg3, arg4, arg5, mem(arg0,f32,arg2)
+probe = mlow_analysis_window exit mem(arg1,f32,arg2)
+probe = mlow_lpc_analysis enter arg1, arg2, arg5, mem(arg0,f32,arg1)
+probe = mlow_lpc_analysis exit mem(arg3,f32,arg5+1), mem(arg4,f64,arg5+1), mem(arg6,f32,257)
+probe = mlow_encode_subframes enter arg8, arg9, arg10, mem(arg0+24800,f32,16)
+probe = mlow_lsf_quantize enter arg2, arg4, arg5, arg6, mem(arg3,f32,17)
+probe = mlow_lsf_quantize exit mem(arg8,f32,16), mem(arg9,u8,17), mem(arg10,f32,1), mem(arg11,f32,1), mem(arg12,f32,16)
+probe.limit = 55
+probe.sections = encode

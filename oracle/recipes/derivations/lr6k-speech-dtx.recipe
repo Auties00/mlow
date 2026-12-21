@@ -1,0 +1,6 @@
+# Speech at 6 kbps
+signal = speech seed=4 seconds=4
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=6000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain

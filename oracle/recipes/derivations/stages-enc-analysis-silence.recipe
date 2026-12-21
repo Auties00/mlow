@@ -1,0 +1,12 @@
+# Encoder stage probes: the tonality analysis on silence, one-LSB dither and -60 dBFS noise (16 kHz, 20 ms): the
+# digital-silence copies of earlier results
+signal = silence seed=8 seconds=4
+encoder.frame_ms = 20
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=16000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+probe = opus_tonality_analysis enter arg3, arg4, arg5, arg6, arg7, arg8, mem(arg2,i16,arg3)
+probe = opus_tonality_analysis exit mem(arg10,u8,64)
+probe.sections = encode
+probe.limit = 3000

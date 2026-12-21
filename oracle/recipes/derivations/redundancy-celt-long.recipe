@@ -1,0 +1,11 @@
+# Long CELT redundancy frames: redundancy-celt-spike's stream with 1260 to 1400 bytes appended to packets around the
+# switches, so some redundancy frames pass the CELT decoder's 1275-byte limit (it refuses them and the Opus layer fades
+# from silence); decoded at 48 kHz, plain and with losses
+signal = spike seed=1 seconds=6.6
+encoder.ctl = 4010=9 4002=16000 4016=1 4050=1
+encoder.schedule = 30:4002=64000 70:4002=16000
+encoder.append = 5:1400 12:1260 26:1300 27:24 28:1276 29:1270 30:1400 70:1400 71:24 72:1290 77:1268
+decoder.rate = 48000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3

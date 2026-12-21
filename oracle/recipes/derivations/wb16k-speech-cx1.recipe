@@ -1,0 +1,7 @@
+# Speech at complexity 1, the complexity WhatsApp's codec wrapper sets when the call gives no encoder_complexity
+signal = speech seed=1 seconds=4
+encoder.ctl = 4024=3001 4012=0 4010=1 4002=16000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3

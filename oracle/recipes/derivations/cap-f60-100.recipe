@@ -1,0 +1,7 @@
+# Speech, 16 kHz, 60 ms, 16 kbps with in-band FEC at 10 percent loss, complexity 9, packet capacity 100 bytes: some frames fit, some overflow
+signal = speech seed=6 seconds=3
+encoder.max_bytes = 100
+encoder.ctl = 4024=3001 4012=1 4014=10 4010=9 4002=16000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain

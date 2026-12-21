@@ -1,0 +1,18 @@
+# Speech at 8 kbps: the low-rate layout (TOC bit 2); decoder stage probes
+signal = speech seed=3 seconds=4
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=8000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3
+probe = mlow_toc_parse exit mem(arg1,i32,8)
+probe = ec_dec_init enter arg2, mem(arg1,u8,arg2)
+probe = mlow_dec_cdf_symbol exit ret, arg2, mem(arg1,i16,arg2)
+probe = mlow_nlsf_to_lpc enter arg2, mem(arg1,f32,arg2)
+probe = mlow_nlsf_to_lpc exit mem(arg0,f32,arg2+1)
+probe = mlow_noise_lcg enter arg1, mem(arg2,i32,1)
+probe = mlow_noise_lcg exit mem(arg0,f32,arg1), mem(arg2,i32,1)
+probe = mlow_lpc_synthesis16 enter arg1, mem(arg0,f32,arg1), mem(arg2,f32,17)
+probe = mlow_lpc_synthesis16 exit mem(arg3,f32,arg1)
+probe = mlow_float_to_s16_32767 exit mem(arg1,i16,arg2)
+probe.limit = 150

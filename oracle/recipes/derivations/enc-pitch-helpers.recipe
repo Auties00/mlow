@@ -1,0 +1,20 @@
+# Encoder stage probes, complexity 1 (both uses of the averaging upsampler).
+# The first calls of the pitch search's helpers: the sliding energies, the upsampler, the harmonic measure and the
+# tournament searches (the contour cost is checked through the search and the parameter coding)
+signal = speech seed=56 seconds=0.6
+encoder.ctl = 4024=3001 4012=0 4010=1 4002=16000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+probe = mlow_pitch_energy enter arg2, arg3, arg4, arg5, arg6, mem(arg1,f32,arg2)
+probe = mlow_pitch_energy exit mem(arg0,f32,1256)
+probe = mlow_upsample2_avg enter arg0, mem(arg1,i32,1), mem(arg2,i32,1), mem(arg3,f32,1256)
+probe = mlow_upsample2_avg exit mem(arg1,i32,1), mem(arg2,i32,1), mem(arg3,f32,2496)
+probe = mlow_harmonic_analysis enter arg0, arg3, mem(arg1,f32,257)
+probe = mlow_harmonic_analysis exit ret, mem(arg2,f32,50)
+probe = mlow_median_small enter arg1, mem(arg0,f32,arg1)
+probe = mlow_median_small exit ret
+probe = mlow_median enter arg2, arg3, mem(arg0,f32,arg2)
+probe = mlow_median exit mem(arg1,i32,arg3)
+probe.limit = 24
+probe.sections = encode

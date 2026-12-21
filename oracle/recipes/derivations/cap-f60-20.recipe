@@ -1,0 +1,7 @@
+# Speech, 16 kHz, 60 ms, 16 kbps, DTX on, packet capacity 20 bytes (max_data_bytes of opus_encode): frames overflow
+signal = speech seed=5 seconds=3
+encoder.max_bytes = 20
+encoder.ctl = 4024=3001 4012=0 4010=1 4002=16000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain

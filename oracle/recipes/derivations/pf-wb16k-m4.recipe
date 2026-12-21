@@ -1,0 +1,7 @@
+# LPC postfilter mode 4 (request 4058) on wideband speech (16 kbps, 60 ms, DTX on), plain and with losses
+signal = speech seed=41 seconds=2
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=16000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1 4058=4
+decode = plain
+decode = every 7 3

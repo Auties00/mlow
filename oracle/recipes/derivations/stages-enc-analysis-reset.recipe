@@ -1,0 +1,13 @@
+# Encoder stage probes: the tonality analysis switched off and on (complexity 9, 1 from packet 20, 9 again from packet
+# 35: the Opus layer clears the analysis while it is off) and the input depth lowered to 12 bits from packet 45
+# (OPUS_SET_LSB_DEPTH: the silence threshold and the noise floor), on wideband speech in 60 ms frames
+signal = speech seed=3 seconds=4
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=16000 4016=1 4022=1 4050=1 4076=1
+encoder.schedule = 20:4010=1 35:4010=9 45:4036=12
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+probe = opus_tonality_analysis enter arg3, arg4, arg5, arg6, arg7, arg8, mem(arg2,i16,arg3)
+probe = opus_tonality_analysis exit mem(arg10,u8,64)
+probe.sections = encode
+probe.limit = 3000

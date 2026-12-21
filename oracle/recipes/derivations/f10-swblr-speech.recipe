@@ -1,0 +1,11 @@
+# The low-bitrate 32 kHz layout in 10 ms frames (speech fed at 48 kHz, 8 kbps), decoded at 48 and 16 kHz, plain and
+# with losses, with the cutoff 12000 Hz (the low-pass in blocks of 160 samples)
+signal = speech seed=35 seconds=2
+encoder.rate = 48000
+encoder.frame_ms = 10
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=8000 4016=0 4022=1 4050=1 4076=1 4080=10
+decoder.rate = 48000
+decoder.rate = 16000
+decoder.ctl = 4050=1 4074=12000
+decode = plain
+decode = every 7 3

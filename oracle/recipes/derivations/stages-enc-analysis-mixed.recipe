@@ -1,0 +1,12 @@
+# Encoder stage probes: the tonality analysis on mixed content fed at 24 kHz (no resampling) in 120 ms frames
+signal = mixed seed=7 seconds=4
+encoder.rate = 24000
+encoder.frame_ms = 120
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=12000 4016=0 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+probe = opus_tonality_analysis enter arg3, arg4, arg5, arg6, arg7, arg8, mem(arg2,i16,arg3)
+probe = opus_tonality_analysis exit mem(arg10,u8,64)
+probe.sections = encode
+probe.limit = 3000

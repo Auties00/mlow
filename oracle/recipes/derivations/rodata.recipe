@@ -1,0 +1,37 @@
+# Ranges of the module's static data that MLow's decoder and encoder read (tables, constants); addresses in nov.
+# A range holds no pointer, so that it reads the same in every build. Each range is a table or a run of tables that
+# both builds lay out alike; the drift check proves that the paired code of every build reads each addressed
+# segment's bytes at one shift per range (Derive's code check), so a range ends where the builds' layouts part and
+# starts at an address the code uses. The two high-band context tables (32 kHz layout only) are reached through a
+# pointer table at 1434120 that no range holds, which the decoder replaces by the two targets: only the content
+# search checks them (names ending in _by_pointer).
+kind = rodata
+range = libm 1092160 2752
+range = libm_powf 1422912 256
+range = nlsf_cos 1152016 258
+range = nlsf_order 1152288 30
+range = libm_log2f 1152800 288
+range = mlow_core_0 1153872 2128
+range = mlow_core_1 1156000 1712
+range = complexity_scale 1157712 12
+range = noise_shape 1157780 12
+range = pulse_subframe 1157792 20
+range = mlow_core_6 1157824 13472
+range = highband_context_voiced_by_pointer 1191648 80
+range = highband_context_unvoiced_by_pointer 1194048 64
+range = mlow_highband_0 1194888 24
+range = mlow_tail_0 1200992 160
+range = energy_scale 1201152 6
+range = energy_shapes 1201168 3408
+range = energy_shape_select 1204576 16
+range = pitch_filters 1204608 96
+range = postfilter_factors 1204720 32
+range = cutoff_lowpass 1245808 56
+range = highpass 1434240 8
+range = celt_mdct_twiddles_by_pointer 1205744 7200
+range = celt_fft_twiddles_by_pointer 1214704 3840
+range = analysis_tansig 1236032 804
+range = analysis_window 1241936 960
+range = analysis_tbands 1242896 76
+range = analysis_dct 1242976 512
+range = analysis_std_bias 1243488 36

@@ -1,0 +1,7 @@
+# LPC postfilter mode 0 (request 4058) on low-bitrate speech (8 kbps, 60 ms, DTX on), plain and with losses
+signal = speech seed=42 seconds=2
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=8000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1 4058=0
+decode = plain
+decode = every 7 3

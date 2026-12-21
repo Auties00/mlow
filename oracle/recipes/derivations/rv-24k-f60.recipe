@@ -1,0 +1,10 @@
+# The encoder trunk, end to end: 24 kHz, 60 ms, complexity 8, bitrate around the 32 kHz low-bitrate threshold, VAD and
+# 7721 knobs
+signal = mixed seed=103 seconds=4
+encoder.rate = 24000
+encoder.frame_ms = 60
+encoder.ctl = 4024=3001 4022=1 4050=1 4012=0 4010=8 4002=10000 4016=1 4076=0 4064=100 4066=0 4068=100 4090=0 4060=300 4062=1 4070=1 4072=1
+encoder.schedule = 10:4002=9000 20:4002=10000 25:4090=100 25:4064=0 30:4012=1 30:4014=50 40:4002=51000 45:4060=0 50:4002=9200 55:4080=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain

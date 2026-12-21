@@ -1,0 +1,9 @@
+# The encoder trunk, end to end: 16 kHz, 120 ms, complexity 10, bitrate 500 then 51000 then automatic, hangover extremes
+signal = mixed seed=104 seconds=4
+encoder.rate = 16000
+encoder.frame_ms = 120
+encoder.ctl = 4024=3001 4022=1 4050=1 4012=1 4014=5 4010=10 4002=500 4016=1 4076=1 4080=200
+encoder.schedule = 10:4002=51000 15:4002=-1000 20:4010=0 20:4080=1 25:4012=0
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain

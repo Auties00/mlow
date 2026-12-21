@@ -1,0 +1,8 @@
+# Mode switches MLow to CELT to MLow: 16 then 64 then 16 kbps, without OPUS_SET_SIGNAL(VOICE)
+signal = spike seed=1 seconds=6.6
+encoder.ctl = 4010=9 4002=16000 4016=1 4050=1
+encoder.schedule = 30:4002=64000 70:4002=16000
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3

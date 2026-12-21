@@ -1,0 +1,16 @@
+# Encoder stage probes of the subframe encoder (mlow_encode_subframes): 16 kHz, 20 ms, FEC with requests 4072 and 4062,
+# importance 3, complexity 4, 2, 0 and 10, 24 to 30 kbps. The encoder state it reads and writes (signal, filters, pitch,
+# its own state, the redundant records) at the entry and the exit, the frame's parameter record, the LSF quantizer's two
+# outputs it takes as inputs
+signal = speech seed=23 seconds=3
+encoder.frame_ms = 20
+encoder.ctl = 4024=3001 4012=1 4014=10 4072=1 4062=1 4060=300 4010=4 4002=24000 4016=1 4022=1 4050=1 4076=1
+encoder.schedule = 30:4010=2 60:4010=0 60:4002=30000 90:4010=10 120:4002=13000
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+probe = mlow_encode_subframes enter arg8, arg9, arg10, arg11, mem(arg1,u8,160), mem(arg2+24,f32,7), mem(arg2+52,i32,1), mem(arg3,i32,1), mem(arg4,u8,32), mem(arg7,u8,36), mem(arg0+984,f32,2000), mem(arg0+24800,u8,3928), mem(arg0+28728,u8,640), mem(arg0+29404,u8,704), mem(arg0+30112,u8,3484), mem(arg0+41392,u8,8648), mem(arg0+50104,i32,1), mem(arg5,u8,1416)
+probe = mlow_encode_subframes exit mem(arg0+24800,u8,3928), mem(arg0+28728,u8,640), mem(arg0+29404,u8,704), mem(arg0+30112,u8,3484), mem(arg0+41392,u8,8648), mem(arg5,u8,1416)
+probe = mlow_lsf_quantize exit mem(arg8,f32,16), mem(arg12,f32,16)
+probe.limit = 400
+probe.sections = encode

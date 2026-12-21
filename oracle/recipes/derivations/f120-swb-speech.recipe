@@ -1,0 +1,11 @@
+# The 32 kHz layout in 120 ms frames (speech fed at 48 kHz, 16 kbps, DTX on), decoded at 48 and 16 kHz, plain and
+# with losses
+signal = speech seed=39 seconds=4.8
+encoder.rate = 48000
+encoder.frame_ms = 120
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=16000 4016=1 4022=1 4050=1 4080=120 4076=1
+decoder.rate = 48000
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 5 2

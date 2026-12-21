@@ -1,0 +1,7 @@
+# Wideband speech (16 kbps, 60 ms, DTX on) with the decoder cutoff 16000 Hz (request 4074), plain and with losses
+signal = speech seed=41 seconds=2
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=16000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1 4074=16000
+decode = plain
+decode = every 7 3

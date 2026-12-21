@@ -1,0 +1,13 @@
+# Encoder stage probes: the voice activity detector with every setting WhatsApp may send changed (4064 noise
+# adaptation, 4066 binariness, 4068 high-pass sharpness, 4090 threshold, 4080 hangover), 20 ms frames, complexity 9
+# (the tonality analysis's verdict reaches the detector)
+signal = speech seed=2 seconds=4
+encoder.frame_ms = 20
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=16000 4016=1 4022=1 4050=1 4076=1 4064=50 4066=70 4068=30 4090=20 4080=200
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+probe = mlow_encoder_front_end enter arg5, arg6, arg7
+probe = mlow_encoder_front_end exit mem(arg2,u8,60)
+probe.sections = encode
+probe.limit = 3000

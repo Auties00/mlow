@@ -1,0 +1,16 @@
+# Encoder stage probes: the Opus layer's tonality analysis on wideband speech with pauses (16 kbps, 60 ms, DTX on,
+# complexity 9): its arguments and 16-bit input at the entry, the analysis record it returns at the exit; and every
+# call of the f64 log and log10 it makes
+signal = speech seed=1 seconds=4
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=16000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+probe = opus_tonality_analysis enter arg3, arg4, arg5, arg6, arg7, arg8, mem(arg2,i16,arg3)
+probe = opus_tonality_analysis exit mem(arg10,u8,64)
+probe = log enter arg0
+probe = log exit ret
+probe = log10 enter arg0
+probe = log10 exit ret
+probe.sections = encode
+probe.limit = 8000

@@ -1,0 +1,11 @@
+# The hosted test data: the archives of the probe parts of the derived fixtures, pinned by SHA-256 and
+# published as blobs of ghcr.io/auties00/mlow-testdata. See tools/testdata/README.md and testdata.py.
+# name	sha256	bytes	members	contents
+decoder	b8272971606b566b11fd5d011cf8e89110bfd349ff5c4f0f832333a9fa35e916	4976640	7	lr8k-speech-dtx,stages-exc-lr8k,stages-exc-wb16k,stages-lr8k,stages-wb16k,swb48k-speech-dtx,wb16k-speech-dtx
+encoder-analysis	f4a671aeccde7ed6e5d8e02c42e835eb7848c1d8f3aba9bf85e4b168c270ea68	911360	7	stages-enc-analysis,stages-enc-analysis-48k,stages-enc-analysis-f120,stages-enc-analysis-mixed,stages-enc-analysis-noise,stages-enc-analysis-reset,stages-enc-analysis-silence
+encoder-excitation	4ff5c76ba2b2b1802321114b5dab989a07b6cfe565580b0d8ed68fa18d8f1f06	6830080	8	enc-exc-f10,enc-exc-f120,enc-exc-f20,enc-exc-mix,enc-exc-swb,enc-exc-swb10,enc-exc-swblr,enc-exc-wbfec
+encoder-highband	2bb834d5e538afa64d2386a22262659d05e60aacc449d7914ada1ba15540668d	1290240	3	enc-hb-f10,enc-hb-lr8k,enc-hb-swb48k
+encoder-lpc	50c44db47964909c3ecd127198111f5f30dd65c02f2b406a3165306554a3cd86	5048320	11	enc-lpc-cx0,enc-lpc-cx1,enc-lpc-cx10,enc-lpc-cx2,enc-lpc-cx3,enc-lpc-cx4,enc-lpc-cx6,enc-lpc-f10,enc-lpc-fec,enc-lpc-lr8k,enc-lpc-wb16k
+encoder-pitch	c5a4fb0bb097375d99bdb6dda567df4a1ca75469364a3cfa5e2d5ce9e10373d3	2713600	16	enc-pitch-cx1,enc-pitch-cx2,enc-pitch-cx3,enc-pitch-cx4,enc-pitch-cx6,enc-pitch-f10,enc-pitch-f10-dtx,enc-pitch-f10-lr,enc-pitch-f120,enc-pitch-f20,enc-pitch-fec,enc-pitch-helpers,enc-pitch-lr8k,enc-pitch-r4070,enc-pitch-swb48k,enc-pitch-wb16k
+encoder-trunk	ccf02a5117be0d76a90ffccaff65281f8a2ab87e63f28c60856192ef5dd1708f	7137280	11	trunk-f10-cx2,trunk-f120-cx5,trunk-f20-cx4,trunk-fec-cx6,trunk-fecfix-cx1,trunk-lr8k-cx1,trunk-nb8k-cx1,trunk-swb48k-cx3,trunk-swblr-cx1,trunk-tuned-cx2,trunk-wb24k-cx0
+encoder-vad	963c8a03e7a163ee1be7a2d6ce76286947e0568803ba10283d91c4b9c2e4a3c2	20480	4	stages-enc-vad,stages-enc-vad-f10,stages-enc-vad-mixed,stages-enc-vad-tuned

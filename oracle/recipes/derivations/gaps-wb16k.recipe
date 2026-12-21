@@ -1,0 +1,9 @@
+# Wideband speech (16 kbps, 60 ms, DTX off) with every seventh packet lost from the first, each loss concealing a
+# span other than the packet's: 2.5, 5, 7.5, 10, 15, 25, 45, 60 and 120 ms in turn; the first loss comes before any
+# decoded packet. Decoded at 16 and 48 kHz
+signal = speech seed=51 seconds=6
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=16000 4016=0 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.rate = 48000
+decoder.ctl = 4050=1
+decode = gaps 7 0 2.5,5,7.5,10,15,25,45,60,120

@@ -1,0 +1,9 @@
+# The encoder trunk, end to end: 12 kHz input, 20 ms, FEC loss-based then fixed, DTX, high-pass changes within 0..250
+signal = mixed seed=101 seconds=3
+encoder.rate = 12000
+encoder.frame_ms = 20
+encoder.ctl = 4024=3001 4022=1 4050=1 4012=1 4014=15 4010=9 4002=12000 4016=1 4076=1 4052=200 4080=40
+encoder.schedule = 30:4052=0 60:4052=250 90:4052=1 90:4014=0 100:4014=30 110:4082=4500 120:4002=7000 130:4082=0 130:4010=3
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain

@@ -1,0 +1,8 @@
+# Speech, 16 kHz, 10 ms, 32 kbps, DTX off, packet capacity 30 bytes: frames near the capacity
+signal = speech seed=7 seconds=2
+encoder.frame_ms = 10
+encoder.max_bytes = 30
+encoder.ctl = 4024=3001 4012=0 4010=5 4002=32000 4016=0 4022=1 4050=1 4076=1 4080=10
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain

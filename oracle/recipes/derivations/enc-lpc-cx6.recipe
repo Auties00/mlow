@@ -1,0 +1,37 @@
+# As enc-lpc-wb16k at complexity 6 (coverage of the complexity-dependent layout words)
+signal = speech seed=24 seconds=2
+encoder.ctl = 4024=3001 4012=0 4010=6 4002=16000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+probe = mlow_analysis_window enter arg2, arg3, arg4, arg5, mem(arg0,f32,arg2)
+probe = mlow_analysis_window exit mem(arg1,f32,arg2)
+probe = mlow_lpc_analysis enter arg1, arg2, arg5, mem(arg0,f32,arg1)
+probe = mlow_lpc_analysis exit mem(arg3,f32,arg5+1), mem(arg4,f64,arg5+1), mem(arg6,f32,257)
+probe = mlow_reflection_to_lpc enter arg1, mem(arg0,f32,arg1)
+probe = mlow_reflection_to_lpc exit mem(arg2,f32,arg1+1)
+probe = mlow_lpc_analysis_b enter arg2, arg3, arg4, arg6, mem(arg0,f32,576), mem(arg1,f32,arg2)
+probe = mlow_lpc_analysis_b exit mem(arg0,f32,576), mem(arg5,f32,arg6)
+probe = mlow_lpc_bwe enter arg1, arg3, mem(arg0,f32,arg3+1)
+probe = mlow_lpc_bwe exit mem(arg2,f32,arg3)
+probe = mlow_fir_filter enter arg1, arg3, mem(arg0+-128,f32,arg1+32), mem(arg2,f32,arg3)
+probe = mlow_fir_filter exit mem(arg4,f32,arg1)
+probe = mlow_fir10 enter arg1, mem(arg0+-128,f32,arg1+32), mem(arg2,f32,10)
+probe = mlow_fir10 exit mem(arg4,f32,arg1)
+probe = mlow_fir17 enter arg1, mem(arg0+-128,f32,arg1+32), mem(arg2,f32,17)
+probe = mlow_fir17 exit mem(arg4,f32,arg1)
+probe = mlow_analysis_window_init enter arg1, arg2, arg3, arg4, arg5, mem(arg0+776,f32,32), mem(arg0+4144,i32,13)
+probe = mlow_analysis_window_init exit mem(arg0+776,f32,32), mem(arg0+4144,i32,13)
+probe = mlow_lsf_weights_encoder enter mem(arg0,f32,256), mem(arg1,f32,16)
+probe = mlow_lsf_weights_encoder exit mem(arg2,f32,256), mem(arg3,f32,256)
+probe = mlow_encode_subframes enter arg8, arg9, arg10, mem(arg0+24800,f32,16)
+probe = mlow_lsf_quantize enter arg2, arg4, arg5, arg6, mem(arg3,f32,17)
+probe = mlow_lsf_quantize exit mem(arg8,f32,16), mem(arg9,u8,17), mem(arg10,f32,1), mem(arg11,f32,1), mem(arg12,f32,16)
+probe = silk_a2nlsf enter arg2, mem(arg1,i32,arg2)
+probe = silk_a2nlsf exit mem(arg0,i16,arg2), mem(arg1,i32,arg2)
+probe = sinf enter arg0
+probe = sinf exit ret
+probe = cosf enter arg0
+probe = cosf exit ret
+probe.limit = 45
+probe.sections = encode

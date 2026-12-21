@@ -1,0 +1,10 @@
+# LPC postfilter mode 7 (request 4058) on the 32 kHz layout while the bitrate moves 8 to 24 to 8 kbps: the measured
+# bitrate's hysteresis turns the neural mode off and on, decoded at 48 kHz, plain and with losses
+signal = speech seed=23 seconds=4
+encoder.rate = 48000
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=8000 4016=1 4022=1 4050=1 4076=1
+encoder.schedule = 22:4002=24000 33:4002=8000
+decoder.rate = 48000
+decoder.ctl = 4050=1 4058=7
+decode = plain
+decode = every 7 3

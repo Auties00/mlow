@@ -1,0 +1,19 @@
+# Trunk probes: 20 ms packets, 16 kbps, DTX.
+# The encoder control at mlow_encode's entry and exit, the frame encoder's analysis buffer, high band, pitch
+# outputs, voicing and pitch state at each subframe encoder's entry, the frame spectra and the pitch search's input;
+# complexity below 7 (no tonality analysis), for the end-to-end packet comparison
+signal = speech seed=65 seconds=3
+encoder.rate = 16000
+encoder.frame_ms = 20
+encoder.ctl = 4024=3001 4022=1 4050=1 4012=0 4010=4 4002=16000 4016=1 4076=1 4080=20
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+decode = fec 7 3
+probe = mlow_encode_subframes enter arg8, mem(arg0+24748,u8,32), mem(arg0+28728,u8,456), mem(arg2+52,i32,2), mem(arg0+600,f32,2128), mem(arg0+9112,f32,1000)
+probe = mlow_lpc_analysis exit arg5, mem(arg6,f32,257)
+probe = mlow_fir1 enter arg1, mem(arg0,f32,arg1)
+probe = mlow_encode enter arg3, arg7, mem(arg1,u8,176)
+probe = mlow_encode exit ret, mem(arg1,u8,176), mem(arg6,i32,1)
+probe.limit = 4000
+probe.sections = encode

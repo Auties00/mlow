@@ -1,0 +1,10 @@
+# The encoder trunk, end to end: 48 kHz, 10 ms, automatic bitrate, complexity 10 then 2 (analysis reset) then 7 and 8,
+# DTX and FEC
+signal = mixed seed=102 seconds=3
+encoder.rate = 48000
+encoder.frame_ms = 10
+encoder.ctl = 4024=3001 4022=1 4050=1 4012=1 4014=10 4010=10 4016=1 4076=1
+encoder.schedule = 50:4010=2 100:4010=7 150:4002=500 180:4002=51000 210:4012=0 230:4016=0 250:4016=1 250:4012=1 250:4082=12000 270:4010=8 280:4002=-1000
+decoder.rate = 48000
+decoder.ctl = 4050=1
+decode = plain

@@ -1,0 +1,10 @@
+# LPC postfilter mode 2 (request 4058) on the 32 kHz layout (speech fed at 48 kHz, 16 kbps), decoded at 48 and
+# 16 kHz, plain and with losses
+signal = speech seed=43 seconds=2
+encoder.rate = 48000
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=16000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 48000
+decoder.rate = 16000
+decoder.ctl = 4050=1 4058=2
+decode = plain
+decode = every 7 3

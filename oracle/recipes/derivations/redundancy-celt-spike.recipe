@@ -1,0 +1,12 @@
+# CELT redundancy frames after MLow frames: switch-celt-spike's stream with 24 bytes appended to packets around the
+# switches (the Opus layer reads them as a 5 ms CELT frame, leading into or out of CELT by its first bit), decoded at 16
+# and 48 kHz, plain and with losses
+signal = spike seed=1 seconds=6.6
+encoder.ctl = 4010=9 4002=16000 4016=1 4050=1
+encoder.schedule = 30:4002=64000 70:4002=16000
+encoder.append = 5:24 12:24 25:24 26:24 27:24 28:24 29:24 30:24 31:24 32:24 33:24 34:24 35:24 70:24 71:24 72:24 73:24 74:24 75:24 76:24 77:24 78:24
+decoder.rate = 16000
+decoder.rate = 48000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3

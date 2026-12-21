@@ -1,0 +1,36 @@
+# Encoder stage probes, wideband speech, 16 kbps, 60 ms, complexity 9 (30 kept models); development only, large.
+# Every probe of the frame and helper recipes and the contour cost (its arguments are addresses, so build
+# dependent), for development; not derived by default (not in the index)
+signal = speech seed=41 seconds=3
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=16000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+probe = mlow_encode_frame enter arg7, mem(arg0+24748,u8,32), mem(arg1+44,i32,1)
+probe = mlow_fir1 enter arg1, mem(arg2,f32,2), mem(arg0,f32,arg1)
+probe = mlow_lpc_analysis exit arg5, mem(arg6,f32,257)
+probe = mlow_encode_subframes enter arg8, mem(arg0+24748,u8,32), mem(arg0+28728,u8,456), mem(arg2+52,i32,2), mem(arg4+-13000,f32,3)
+probe = mlow_encode_parameters enter arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10, mem(arg0+12,u8,20), mem(arg1+4,u8,44), mem(arg2,u8,760)
+probe = mlow_encode_parameters exit mem(arg0+12,u8,20), mem(arg1+4,u8,44)
+probe = mlow_encode_highband_parameters enter arg3, arg4, arg5, arg6, mem(arg1+1792,i32,1), mem(arg2,i32,2), mem(arg0+4,u8,44)
+probe = mlow_encode_highband_parameters exit mem(arg0+4,u8,44), mem(arg1+1792,i32,1)
+probe = ec_enc_done enter mem(arg0+4,u8,44)
+probe = ec_enc_done exit mem(arg0+4,u8,44)
+probe = mlow_toc_build enter mem(arg0,i32,8)
+probe = mlow_toc_build exit ret
+probe = mlow_pitch_tracker enter arg2, arg3, arg5, mem(arg0+16,f32,6), mem(arg1+32,i32,2), mem(arg1+120,i32,1), mem(arg4,f32,2)
+probe = mlow_pitch_tracker exit mem(arg0+16,f32,6)
+probe = mlow_pitch_energy enter arg2, arg3, arg4, arg5, arg6, mem(arg1,f32,arg2)
+probe = mlow_pitch_energy exit mem(arg0,f32,1256)
+probe = mlow_upsample2_avg enter arg0, mem(arg1,i32,1), mem(arg2,i32,1), mem(arg3,f32,1256)
+probe = mlow_upsample2_avg exit mem(arg1,i32,1), mem(arg2,i32,1), mem(arg3,f32,2496)
+probe = mlow_harmonic_analysis enter arg0, arg3, mem(arg1,f32,257)
+probe = mlow_harmonic_analysis exit ret, mem(arg2,f32,50)
+probe = mlow_median_small enter arg1, mem(arg0,f32,arg1)
+probe = mlow_median_small exit ret
+probe = mlow_median enter arg2, arg3, mem(arg0,f32,arg2)
+probe = mlow_median exit mem(arg1,i32,arg3)
+probe = mlow_vq_rd_search enter arg0, arg1, arg2, arg4, arg5, arg6, mem(arg3,i32,14)
+probe = mlow_vq_rd_search exit ret
+probe.limit = 4000
+probe.sections = encode

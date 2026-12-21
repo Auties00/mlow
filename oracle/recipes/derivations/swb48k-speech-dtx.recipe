@@ -1,0 +1,13 @@
+# Speech fed at 48 kHz: the 32 kHz layout (TOC bit 5) with the high band; decoded at 48 and 16 kHz
+signal = speech seed=15 seconds=4
+encoder.rate = 48000
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=16000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 48000
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3
+probe = mlow_toc_parse exit mem(arg1,i32,8)
+probe = ec_dec_init enter arg2, mem(arg1,u8,arg2)
+probe = mlow_float_to_s16_32767 exit mem(arg1,i16,arg2)
+probe.limit = 200

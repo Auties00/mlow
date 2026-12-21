@@ -1,0 +1,8 @@
+# In-band FEC on (10 percent expected loss), DTX off; recovery from the next packet
+signal = speech seed=14 seconds=4
+encoder.ctl = 4024=3001 4012=1 4010=9 4002=16000 4016=0 4022=1 4050=1 4076=1 4014=10
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+decode = fec 7 3
+decode = every 7 3

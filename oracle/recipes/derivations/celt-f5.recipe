@@ -1,0 +1,9 @@
+# CELT in 5 ms frames: the spike signal at 64 kbps without OPUS_SET_SIGNAL(VOICE), 5 ms packets, decoded at 16 kHz,
+# plain and with losses (spans of 2.5 and 5 ms)
+signal = spike seed=5 seconds=2
+encoder.frame_ms = 5
+encoder.ctl = 4010=9 4002=64000 4016=1 4050=1 4080=5
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+decode = gaps 7 3 2.5,5

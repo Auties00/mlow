@@ -1,0 +1,18 @@
+# Encoder stage probes of the subframe encoder (mlow_encode_subframes): 48 kHz input at 8 then 9 kbps (the 32 kHz
+# low-bitrate layout and its local decoder's emphasis), complexity 2, 0, 4, request 4062, importance 2.5 then 1.5, DTX
+# on a mixed signal. The encoder state it reads and writes (signal, filters, pitch, its own state, the redundant
+# records) at the entry and the exit, the frame's parameter record, the LSF quantizer's two outputs it takes as inputs,
+# and the low band the high-band encoder receives
+signal = mixed seed=21 seconds=2
+encoder.rate = 48000
+encoder.ctl = 4024=3001 4012=0 4010=2 4002=8000 4016=1 4022=1 4050=1 4076=1 4062=1 4060=250
+encoder.schedule = 10:4010=0 20:4010=4 26:4002=9000 26:4060=150
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+probe = mlow_encode_subframes enter arg8, arg9, arg10, arg11, mem(arg1,u8,160), mem(arg2+24,f32,7), mem(arg2+52,i32,1), mem(arg3,i32,1), mem(arg4,u8,32), mem(arg7,u8,36), mem(arg0+984,f32,2000), mem(arg0+24800,u8,3928), mem(arg0+28728,u8,640), mem(arg0+29404,u8,704), mem(arg0+30112,u8,3484), mem(arg0+41392,u8,8648), mem(arg0+50104,i32,1), mem(arg5,u8,1416)
+probe = mlow_encode_subframes exit mem(arg0+24800,u8,3928), mem(arg0+28728,u8,640), mem(arg0+29404,u8,704), mem(arg0+30112,u8,3484), mem(arg0+41392,u8,8648), mem(arg5,u8,1416)
+probe = mlow_lsf_quantize exit mem(arg8,f32,16), mem(arg12,f32,16)
+probe = mlow_encode_highband enter mem(arg6,f32,320)
+probe.limit = 400
+probe.sections = encode

@@ -1,0 +1,20 @@
+# Structure offsets and sizes of build nov that the recipes read, found by probing each ctl request on a fresh
+# state and diffing the state's memory (oracle/FUNCTIONS.md, "Settings").
+name	value	evidence
+encoder_size_base	393676	opus_encoder_get_size = 393676 + 4912 * channels
+encoder_size_per_channel	4912	the per-channel term of opus_encoder_get_size
+encoder_use_smpl	76432	set by encoder request 4050; read by opus_encode to pick the encode_native
+encoder_fs	76476
+encoder_channels	76440
+encoder_bitrate	76496	request 4002 (stored as given; -1000 = auto)
+encoder_complexity	44	request 4010 (also +76312 and +393456); default 9
+encoder_dtx_hangover_ms	76424	request 4080, the DTX hangover in ms; default 60
+decoder_size	192444	opus_decoder_create mallocs 192444
+decoder_use_smpl	104	request 4050
+decoder_complexity	76	request 4010 (also +116); default 10
+decoder_postfilter_mode	60	request 4058 (lpcPostfilterMode); default 3
+decoder_dnn_pf_bitrate	80	request 4096; default 15000
+decoder_dnn_pf_margin	84	request 4098; default 2000
+decoder_dnn_pf_warmup	88	request 4100; default 0
+decoder_bwenet	92	request 4107; default 0
+request_set_use_smpl	4050	only 4050 with value 1 sets encoder_use_smpl; same request on the decoder

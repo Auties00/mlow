@@ -1,0 +1,7 @@
+# Low-bitrate speech in 10 ms packets (one 160-sample frame, one subframe), 6 kbps, DTX off
+signal = speech seed=22 seconds=2
+encoder.frame_ms = 10
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=6000 4016=0 4022=1 4050=1 4076=1 4080=10
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain

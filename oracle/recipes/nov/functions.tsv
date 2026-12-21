@@ -1,0 +1,234 @@
+# Stage map of build nov (1052938686, -qEX3G_xaHP.wasm): every function on the MLow decode and encode paths, found by fingerprint and confirmed
+# by tracing real runs (see oracle/FUNCTIONS.md for the method and the call trees).
+index	role	area	confidence	evidence
+259	libm_f32_from_exponent	libm	high	returns 2^(a-127) bit pattern (decompiled)
+268	init_helper_268	mlow-init	low	init only
+557	init_helper_557	mlow-init	low	init only
+617	log	libm	high	f64; numeric check
+629	exp	libm	high	f64; numeric check
+630	libm_exp_helper	libm	medium	helper of exp (CELT runs)
+634	__math_uflowf	libm	medium	helper of expf/powf
+643	log10	libm	high	f64; numeric check
+645	libm_eval_as_float	libm	medium	helper of the overflow paths
+647	logf	libm	high	musl logf tables at 1094616; numeric check
+655	malloc	runtime	high	export malloc; probed for the table extractor
+657	free	runtime	high	export free
+663	calloc	runtime	medium	(n, size): mallocs n*size and clears it; called by smpl_global_init right after each malloc with the same result (allocation trace)
+679	roundf	libm	high	numeric check and body: x + copysign(0.49999997, x) then truncation
+1481	fmod	libm	high	f64; numeric check
+2951	fminf	libm	high	NaN-aware min (decompiled)
+5886	exp2	libm	high	f64; numeric check
+7572	silk_lin2log	dsp	medium	(i)->i integer, used at init and by the encoder front end
+7574	silk_log2lin	dsp	medium	(i)->i integer with tables 1145408..1145472
+7576	silk_resampler_private_up2_hq	resampler	high	constants 14986/25769 (silk_resampler_up2_hq coefs)
+7577	silk_resampler_private_iir_fir	resampler	high	calls 7576; table 1145824 (silk_resampler_frac_FIR_12)
+7578	silk_resampler_private_ar2	resampler	medium	(5 args), called by 7579 per sample block
+7579	silk_resampler_private_down_fir	resampler	medium	1253 integer instructions, calls 7578; runs when decoding 32 kHz frames to 16 kHz
+7580	silk_resampler_init	resampler	medium	rate tests 8000..48000 (12000/16000/24000/32000 constants)
+7581	silk_resampler	resampler	medium	calls 7576/7577/7579 through a br_table on the mode; called by 7783 per 160-sample block and by the encoder front end
+7583	ec_encode	range-coder	medium	RFC 6716 5.1 encode(fl,fh,ft), calls carry/normalize 7584
+7584	ec_enc_carry_out	range-coder	medium	byte output with carry propagation
+7585	ec_enc_celt_7585	range-coder	low	CELT-only range encoder helpers (ec_enc_bits/uint/icdf/bit_logp family)
+7586	ec_enc_celt_7586	range-coder	low	CELT-only range encoder helpers (ec_enc_bits/uint/icdf/bit_logp family)
+7587	ec_enc_celt_7587	range-coder	low	CELT-only range encoder helpers (ec_enc_bits/uint/icdf/bit_logp family)
+7588	ec_enc_celt_7588	range-coder	low	CELT-only range encoder helpers (ec_enc_bits/uint/icdf/bit_logp family)
+7589	ec_enc_done	range-coder	medium	final flush; called once per packet by 7836
+7593	ec_dec_init	range-coder	high	RFC 6716 4.1 init: rng 128, val = 127 - (b0>>1), normalize (decompiled); libopus entdec
+7594	ec_dec_normalize	range-coder	high	RFC 6716 4.1.2 renormalization loop (decompiled)
+7595	ec_dec_update	range-coder	high	val -= s*(ft-fh); rng = s*(fh-fl) or rng - s*(ft-fh); normalize (decompiled)
+7596	ec_dec_celt_7596	range-coder	low	CELT-only range decoder helpers (ec_dec_bits/uint/icdf/bit_logp family)
+7597	ec_dec_celt_7597	range-coder	low	CELT-only range decoder helpers (ec_dec_bits/uint/icdf/bit_logp family)
+7598	ec_dec_celt_7598	range-coder	low	CELT-only range decoder helpers (ec_dec_bits/uint/icdf/bit_logp family)
+7599	ec_dec_celt_7599	range-coder	low	CELT-only range decoder helpers (ec_dec_bits/uint/icdf/bit_logp family)
+7611	celt_kernel_7611	celt	low	shared CELT kernels (pitch, comb filter, xcorr); run only with CELT packets
+7612	celt_kernel_7612	celt	low	shared CELT kernels (pitch, comb filter, xcorr); run only with CELT packets
+7613	celt_kernel_7613	celt	low	shared CELT kernels (pitch, comb filter, xcorr); run only with CELT packets
+7614	celt_kernel_7614	celt	low	shared CELT kernels (pitch, comb filter, xcorr); run only with CELT packets
+7615	celt_kernel_7615	celt	low	shared CELT kernels (pitch, comb filter, xcorr); run only with CELT packets
+7616	celt_kernel_7616	celt	low	shared CELT kernels (pitch, comb filter, xcorr); run only with CELT packets
+7617	celt_kernel_7617	celt	low	shared CELT kernels (pitch, comb filter, xcorr); run only with CELT packets
+7620	silk_a2nlsf_trans_poly	lsf	medium	helper of 7621
+7621	silk_a2nlsf	lsf	medium	integer A2NLSF with helpers 7620/7622/7623 and table 1152014/1152016 (cos table)
+7622	silk_a2nlsf_init	lsf	medium	helper of 7621
+7623	silk_a2nlsf_eval_poly	lsf	medium	called ~550x per packet by 7621
+7625	silk_nlsf2a	lsf	high	fixed-point SILK NLSF2A: cosine table 1152016 (silk_LSFCosTab_FIX_Q12), ordering tables 1152288/1152304 (orders 16/10) (decompiled)
+7632	opus_smpl_bandwidth_helper	opus-api	low	(i)->i, called at init and once per packet by 7836
+7641	mlow_input_filter	mlow-enc	low	thin wrapper of 15876 (biquad on s16)
+7642	mlow_encoder_front_end	mlow-enc	medium	input buffering, SILK resampler 7580/7581, lin2log/log2lin, 7641 HP/delay
+7643	mlow_dec_cdf_symbol	range-coder	high	ec_decode with total = cdf[n-1]-cdf[0], linear search, ec_dec_update (decompiled); u16 cumulative tables, not RFC icdf
+7644	log2f	libm	high	musl log2f tables at 1152800; numeric check
+7645	mlow_init_table_a	mlow-init	low	init only
+7646	mlow_init_table_b	mlow-init	low	init only; calls log2f 7644
+7647	mlow_init_table_c	mlow-init	low	init only
+7648	mlow_init_table_d	mlow-init	low	init only; calls ec_dec_update 7595 (table built by decoding)
+7649	mlow_vq_reconstruct16	lsf	medium	sum of weighted 16-dim codebook vectors (multi-stage VQ reconstruction), used in init, encoder and decoder (decompiled)
+7650	mlow_correlation	dsp	medium	sliding inner products (decompiled)
+7651	mlow_magnitude_smooth	excitation	low	sqrt of smoothed squared magnitudes (decompiled)
+7652	mlow_float_to_s16_32767	output	high	x*32767 clamped to +-32767, truncation (decompiled): the MLow decoder hands s16 to Opus
+7653	mlow_noise_lcg	excitation	high	LCG x = x*196314165 + 907633515 (SILK RNG constants), scaled to float (decompiled)
+7654	mlow_median_small	pitch	low	pairwise select max/min tournament (median/sort) (decompiled)
+7655	mlow_median	pitch	low	same tournament on up to ~100 values; ~450 calls per packet (decompiled)
+7656	mlow_pitch_tracker	pitch	low	8/i, 1000/c, -0.00125 constants; once per frame (decompiled)
+7657	mlow_fir1	dsp	high	first-order FIR y=c0*x[n]+c1*x[n-1] with state (decompiled)
+7658	mlow_fir1_b	dsp	high	first-order FIR variant with state (decompiled)
+7659	mlow_fir10	mlow-enc	high	analysis filter, 10 taps fixed (function table element 5644, chosen by 7693 for order 10)
+7660	mlow_fir17	mlow-enc	high	analysis filter, 17 taps fixed (function table element 5646, used by 7720 at complexity >= 5)
+7661	mlow_symmetric_fir17	dsp	medium	17-tap symmetric FIR (8 pairs + centre) (decompiled)
+7662	mlow_fir_filter	dsp	medium	FIR with order d and first-tap special case (decompiled); decoder only with the LPC postfilter
+7663	mlow_iir1	dsp	high	first-order all-pole filter, unrolled by 4 (decompiled)
+7664	mlow_iir2	dsp	high	second-order all-pole filter, unrolled (decompiled)
+7665	mlow_iir4	highband	medium	fourth-order all-pole filter (decompiled); 32 kHz frames only
+7666	mlow_lpc_synthesis16	synthesis	high	order-16 all-pole filter y[n]=x[n]-sum a[k]y[n-k] (decompiled)
+7667	mlow_biquad	dsp	high	FIR 7658 then IIR 7664: a biquad (decompiled)
+7668	mlow_frac_interp16	excitation	medium	16-tap symmetric interpolation filter, table 1156800 (8 coefs) (decompiled); fractional pitch
+7669	mlow_fft_alloc_helper	fft	low	malloc wrapper of 7673
+7671	mlow_fft_factor	fft	low	integer factorization helper of 7673
+7673	mlow_fft_alloc	fft	medium	malloc + factorization 7669/7671 + cos/sin twiddles (14500/14654); result at 1157760/1589452
+7675	mlow_lpc_reorder	postfilter	low	copies/permutes a coefficient vector by mode flags; only caller 7676
+7676	mlow_lpc_postfilter	postfilter	medium	4273 instructions, 685 float ops; runs in the decoder only when lpcPostfilterMode and the layout select it (modes 1,2 for WB; 1,2,4 low-rate; 0,1 SWB); also used by the encoder through 7680/7713
+7677	mlow_nlsf_to_lpc	lsf	high	NLSF (radians, f32) x 10430.378 rounded (roundf) to Q15, SILK NLSF2A 7625, Q12 LPC to float (decompiled)
+7679	mlow_analysis_window	mlow-enc	medium	applies heap windows 1589428..1589448 (10 or 20 ms) (decompiled)
+7680	mlow_lpc_analysis	mlow-enc	medium	autocorrelation path, calls 7676 and 7681 (reflection to LPC)
+7681	mlow_reflection_to_lpc	mlow-enc	high	step-up recursion k -> a (decompiled)
+7682	mlow_lsf_interpolate_to_lpc	lsf	medium	per subframe: interpolate NLSF with factor, convert 7677, stabilise 7683 (decompiled)
+7683	mlow_lpc_stabilize	lsf	high	bandwidth expansion by (1-0.001k)^i until 7684 accepts (decompiled)
+7684	mlow_lpc_is_stable	lsf	high	step-down recursion in f64, rejects |k|^2 > 0.9995 (decompiled)
+7685	mlow_excitation_search	quant	low	993 instructions, called ~290x per packet by 7721, calls 7655
+7686	mlow_gain_interpolate	excitation	low	gain smoothing over thirds then a two-gain crossfade (decompiled)
+7687	mlow_adaptive_codebook	excitation	medium	pitch lag floor, integer copy or 7668 interpolation, 40-sample blocks (decompiled)
+7688	mlow_excitation_subframe	excitation	low	per 5 ms subframe (12 per 60 ms packet): autocorrelation smoothing 0.4/0.16, noise 7653, magnitude smoothing 7651, filters 7657/7658/7663, expf/logf; heap table 1589452
+7689	exp2f	libm	high	numeric check: f(0.3)=1.2311444, f(8)=256
+7690	libm_top12f	libm	medium	asuint(x)>>20 helper of expf
+7691	mlow_log10f_approx	libm	high	log10f by mantissa polynomial: 0.301029 log10(2), 0.434326 (decompiled)
+7692	celt_enc_7692	celt-enc	low	encoder side, runs only when the SMPL encoder emits CELT
+7693	mlow_analysis_window_init	mlow-enc	medium	sinf table sin((g+d+1)*pi/65), sizes 10/other (decompiled)
+7694	mlow_nlsf_weights	lsf	high	Laroia weights 1/(d_i)+1/(d_i+1), clamped 999.99994, upper end pi, order 16 (decompiled)
+7695	mlow_lsf_weights_encoder	quant	low	calls 7694, used at init and in the encoder
+7696	mlow_lsf_quantize	quant	medium	window from sinf/cosf, A2NLSF 7621, weights 7649/7655, stabilize 7697; 13 args
+7697	mlow_nlsf_stabilize	lsf	high	order-16 minimum-distance enforcement against a per-coefficient table, float (decompiled)
+7698	mlow_init_table_e	mlow-init	low	init only; calls lin2log 7572
+7699	mlow_init_table_f	mlow-init	low	init only
+7700	mlow_enc_bounded_symbol	range-coder	medium	mirror of 7701
+7701	mlow_dec_bounded_symbol	range-coder	high	decodes a symbol from a cumulative u16 table restricted to [b-c, ...] with offset; mirror of encoder 7700 (decompiled)
+7702	mlow_encode_highband	highband	low	32 kHz input only; windows 7679, LPC 7680, expf/powf; rodata 1194888/1200992/1434120
+7703	mlow_toc_build	framing	high	encoder side: mode<<7 | b6<<6 | (rate!=16000)<<5 | duration bits {20:8,60:16,120:24} | bit2 | flags (decompiled); inverse of 7708
+7704	mlow_vq_rd_search	quant	medium	VQ search with rate from the range coder 7705 (returns float cost)
+7705	mlow_symbol_cost	quant	medium	calls ec_encode 7583 and log2f 7644: bits of a symbol
+7706	mlow_encode_parameters	mlow-enc	medium	1344 integer instructions: range encoding of all indices with tables 10007/14085/22276/76040 (mirror of 7709)
+7707	mlow_encode_highband_parameters	highband	medium	32 kHz input only; range encoding with the tables of 7710
+7708	mlow_toc_parse	framing	high	bit7 mode, bit6, b6|b1, b6&b1, bit5 -> 32000/16000, bits4-3 -> {10,20,60,120} ms table at 1204592, bit2, bit0 (decompiled)
+7709	mlow_decode_parameters	mlow-dec	medium	1466 integer instructions; range decoding of all frame indices with tables 10007/14085/22276/76040/76232 (mirror of encoder 7706)
+7710	mlow_decode_highband_parameters	highband	medium	decodes with heap tables 1589464/1589468 and rodata 1194888/1200992/1434120; runs only for 32 kHz (bit5) frames; mirror of encoder 7707
+7711	mlow_highband_split	highband	low	32 kHz input only; biquad 7667, tables 1156888/1156900
+7712	mlow_highband_synthesis	highband	low	32 kHz frames only; biquad 7667, tables 1156888/1156900, constants 15360/23040
+7713	mlow_lpc_analysis_b	mlow-enc	low	calls 7676 and window 7679; heap table 1589476
+7714	mlow_lpc_bwe	mlow-enc	low	calls 7658 and 7681
+7715	mlow_pitch_energy	pitch	low	sliding energy for normalized correlation (decompiled)
+7716	mlow_upsample2_avg	pitch	low	x2 interpolation by averaging (decompiled)
+7717	mlow_harmonic_analysis	pitch	low	16000/f, 0.032 frame constants, roundf; tables of -1e4 (decompiled)
+7718	mlow_biquad_design	postfilter	medium	biquad coefficients from a cutoff (cos approximations, 0.628319, 6.283185) (decompiled)
+7719	celt_enc_7719	celt-enc	low	encoder side, runs only when the SMPL encoder emits CELT
+7720	mlow_encode_frame	mlow-enc	medium	5118 instructions: windowing 7679, LPC 7680/7713/7714, pitch 7654-7656, parameter encode 7706/7707, subframes 7721
+7721	mlow_encode_subframes	mlow-enc	medium	7815 instructions: analysis by synthesis per subframe (7666, 7682, 7685-7688, 7696)
+7722	mlow_highpass_design	postfilter	medium	calls 7718 with cutoff 1/b or 0.003125 (decompiled)
+7723	smpl_global_init	mlow-init	high	builds the runtime tables on the heap (34 allocations), pointers at 1589420..1589488 (allocation trace)
+7724	celt_enc_7724	celt-enc	low	encoder side, runs only when the SMPL encoder emits CELT
+7725	mlow_rate_control	rate	low	(st)->nil once per packet; constant 30000, roundf
+7726	mlow_encode	mlow-enc	high	silk_Encode place: validates 10/20/60/120 ms (-103), rates, -112 before tables; calls 7642, 7725, 7720, 7703
+7729	celt_7729	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7730	celt_7730	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7731	celt_7731	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7732	celt_7732	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7733	celt_7733	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7734	celt_7734	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7735	celt_7735	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7736	celt_7736	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7737	celt_7737	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7738	celt_7738	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7739	celt_7739	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7740	celt_7740	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7741	celt_7741	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7742	celt_7742	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7745	celt_7745	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7746	celt_7746	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7747	celt_7747	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7749	celt_7749	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7750	opus_fft	fft	medium	KISS FFT butterflies (1231 instr., br_table over radix); used by 7768, CELT and the DNN code
+7751	celt_7751	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
+7752	opus_frame_size_select	opus-api	medium	called 18x per packet in 7836; constants 10002/10008 (OPUS_FRAMESIZE_*), 260000
+7753	celt_enc_7753	celt-enc	low	encoder side, runs only when the SMPL encoder emits CELT
+7754	celt_enc_7754	celt-enc	low	encoder side, runs only when the SMPL encoder emits CELT
+7755	dnn_parse_weights	nn	high	libopus blob format: 128-byte headers, name at +20, type +8, size +12, block +16 (decompiled); only caller is 7821
+7756	dnn_linear_init	nn	high	(layer, arrays, bias, subias, weights_int8, weights_float, idx, scale, nb_in, nb_out) lookups by name (decompiled)
+7758	dnn_compute_activation	nn	low	br_table over activation kinds; never reached in traced runs
+7759	dnn_compute_linear	nn	low	float/int8 matrix-vector kernel shape; never reached
+7760	dnn_kernel_7760	nn	low	calls 7758; never reached
+7761	dnn_kernel_7761	nn	low	calls 7758/7759; never reached
+7762	dnn_plc_model_init	nn	medium	called by ctl 4113 (blob probe)
+7763	dnn_kernel_7763	nn	low	calls 678 and FFT 7750; never reached
+7764	dnn_postfilter_forward	nn	low	called by 7782 after a -0.85 pre-emphasis; never reached
+7767	opus_analysis_mlp	opus-enc	medium	dense layers with table 1236032 (analysis MLP weights)
+7768	opus_tonality_analysis	opus-enc	medium	run_analysis shape: FFT 7750, log/log10 (617/643), MLP 7767, downmix 7769; 930 float ops
+7769	opus_downmix_and_resample	opus-enc	medium	rates 16000/24000/48000, calls 7770
+7770	silk_resampler_down2_hp	opus-enc	high	helper of 7769: the analysis's all-pass half-band decimator with its high-band energy (tonality analysis)
+7771	mlow_plc_conceal	plc	medium	runs only on lost frames: pitch repetition with decay powf(0.99/1.01/0.995/0.95, n/80) (decompiled)
+7772	mlow_plc_pitch_extend	plc	medium	runs only on lost frames: fractional pitch copy with 7668 (decompiled)
+7773	mlow_cng	dtx	medium	comfort noise: noise 7653 scaled by sqrt(energy), shaped by 7666 with LPC from 7677/7683 (decompiled); runs for DTX/SID frames
+7774	dnn_adaptive_filter	nn	low	called by 7782 per 80-sample block; never reached
+7775	mlow_output_highpass	postfilter	medium	adaptive output high-pass: signal statistics, redesign 7722 when the level changes by 1.25x, biquads 7658/7664 (decompiled); nov only
+7779	mlowcompanion_init	nn	high	15 layers named mlowcompanion_* (decompiled); only caller is ctl 4085/4089
+7780	dnn_bwe_forward	nn	low	called by 7782; never reached
+7781	celt_decoder_reset_helper	celt-dec	low	called by 7786
+7782	mlow_decode_frame	mlow-dec	high	core: 12009 instructions; parameter decode 7709/7710, LSF->LPC 7682, excitation, synthesis 7666, postfilter 7676, PLC 7771/7772, CNG 7773, output HP 7775, resample 7783/7784; DNN hooks (7764/7774/7780/7785) gated on loaded weights
+7783	mlow_resample_out	resampler	high	16 kHz frames to 8/48 kHz: float to s16 (x32767) then SILK resampler 7581, 160-sample blocks (decompiled)
+7784	mlow_swb_upsample_48k	highband	medium	32 kHz to 48 kHz: polyphase allpass interpolator, float, 320-sample blocks (decompiled)
+7785	dnn_plc_forward	nn	low	called by 7782 with the PLC state at +32024; never reached
+7786	celt_decoder_init	celt-dec	medium	called by opus_decoder_init 7815 and at mode switches
+7787	mlow_decode	mlow-dec	high	silk_Decode place: rate checks 8000..48000, TOC 7708, DNN mode from complexity>=7 and postfilter mode 5/6/7 with bitrate hysteresis, two channel instances (TOC bit0 = stereo), calls 7782
+7788	celt_decoder_ctl	celt-dec	high	switch over 10007.. and 4027..4046 (decompiled)
+7789	celt_decode_with_ec	celt-dec	high	taken by 7801 for CELT (0xC0..0xFF) frames; 3993 instructions
+7790	celt_synthesis	celt-dec	low	callee of 7789
+7791	celt_deemphasis	celt-dec	low	callee of 7789
+7798	opus_packet_parse_smpl	framing	medium	(8 args)->i; constants 32767/48000/65535; calls MLow TOC 7799 and frame count 7800; parses frame sizes of SMPL packets
+7799	mlow_packet_samples	framing	medium	(data,out)->nil; calls TOC parse 7708; constants 10000/20000/16000/24000/48000; gives samples per frame
+7800	mlow_frame_count	framing	high	t<=0xBF: 1 frame unless (t&0x82)==0x82 -> byte2&63 (1..18); t>=0xC0: byte2&63 when bit0 (decompiled)
+7801	opus_decode_frame	opus-api	high	sends MLow frames to 7787 and CELT frames to 7789; runs both with 7802 at mode switches; recursive for PLC >20 ms
+7802	opus_smooth_fade	opus-api	medium	runs in 7801 at MLow/CELT switches only (trace)
+7803	celt_enc_7803	celt-enc	low	encoder side, runs only when the SMPL encoder emits CELT
+7804	celt_enc_7804	celt-enc	low	encoder side, runs only when the SMPL encoder emits CELT
+7815	opus_decoder_init	opus-api	medium	only callee of 7816 besides malloc/free; calls CELT init 7786 and 7813; the created state holds the defaults (complexity 10 at +76/+116, postfilter mode 3 at +60, DNN 15000/2000/0 at +80/+84/+88)
+7816	opus_decoder_create	opus-api	high	mallocs 192444, calls opus_decoder_init 7815
+7817	opus_decode_native	opus-api	high	9 args; packet parse 7798/7799, per-frame 7801, recursive for FEC
+7819	opus_decode	opus-api	high	decode_native to float, then lrintf(clamp(x*32768)) (decompiled)
+7821	opus_decoder_ctl	opus-api	high	switch over 4009..4116, 8002, 8010; probed request by request; blob requests 4085/4089 (companion), 4109 (bwenet), 4113 (deep PLC), 4114 (FARGAN)
+7836	opus_encode_native_smpl	opus-api	high	taken when st+76432!=0; calls the MLow encoder 7726, tonality analysis 7768, CELT encoder pieces; 13 args (sep 12)
+7837	opus_smpl_mode_decision	opus-api	low	called once per packet by 7836; reads st+76308/76320 (complexity, FEC), constants 32768, 36000; nov only (sep inlines it)
+7838	celt_enc_7838	celt-enc	low	encoder side, runs only when the SMPL encoder emits CELT
+7839	celt_enc_7839	celt-enc	low	encoder side, runs only when the SMPL encoder emits CELT
+7841	opus_encoder_init	opus-api	high	(st,Fs,ch,app); rate and application checks; create path mallocs 393676+4912*ch
+7842	opus_downmix_int	opus-enc	high	function-table entry 5647 passed by opus_encode 7850 through 7836 to 7768: the 16-bit downmix (tonality analysis)
+7844	opus_is_digital_silence	opus-api	high	called once per frame by 7836 before the analysis: max |x| of the float frame against 1 / 2^lsb_depth (tonality analysis)
+7845	opus_encode_native_classic	opus-api	high	taken when st+76432==0; calls SILK encoder 7640; not on the SMPL path
+7850	opus_encode	opus-api	high	s16 to float by 2^-15, then SMPL or classic encode_native by st+76432
+7853	opus_encoder_ctl	opus-api	high	switch over 4000..4115, 8001..8010, 10024..10027, 11018..11020; probed request by request (state offsets in offsets.tsv)
+14496	__cos	libm	medium	kernel of sin/cos
+14498	__rem_pio2	libm	medium	argument reduction of sin/cos
+14499	__sin	libm	medium	kernel of sin/cos
+14500	cos	libm	high	f64; numeric check
+14510	__math_xflowf	libm	medium	helper of expf/powf
+14511	expf	libm	high	musl expf (88.72 / -103.97 limits); numeric check
+14513	expm1f	libm	high	numeric check
+14613	malloc_internal	runtime	medium	allocator path of opus_decoder_create
+14616	free_internal	runtime	low	allocator path
+14617	allocator_helper	runtime	low	allocator path
+14644	runtime_helper	runtime	low	CELT runs only
+14654	sin	libm	high	f64; numeric check
+14698	tanhf	libm	high	numeric check; calls expm1f
+15779	__sindf	libm	medium	kernel of sinf/cosf
+15780	__cosdf	libm	medium	kernel of sinf/cosf
+15781	sinf	libm	high	musl sinf; numeric check
+15782	cosf	libm	high	musl cosf; numeric check
+15783	powf	libm	high	musl powf (tables 1422912); numeric check
+15784	libm_zeroinfnan	libm	medium	helper of powf
+15789	lrintf	libm	high	f32.nearest then truncation, INT_MIN out of range
+15876	mlow_input_biquad_s16	mlow-enc	low	integer filter with 32767/65535 constants

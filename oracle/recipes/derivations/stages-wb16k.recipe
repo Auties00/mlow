@@ -1,0 +1,19 @@
+# Decoder stage probes on wideband speech (16 kbps, 60 ms, DTX on): the parameter record of every frame, and the
+# LSF interpolation and conversion to filters (frequencies and start set in, four filters and the new start set
+# out), the first-order filters and the conversion to 16 bits
+signal = speech seed=1 seconds=4
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=16000 4016=1 4022=1 4050=1 4076=1
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+probe = mlow_decode_parameters exit mem(arg9,u8,1416)
+probe = mlow_lsf_interpolate_to_lpc enter mem(arg0,f32,16), mem(arg1,f32,16), arg4
+probe = mlow_lsf_interpolate_to_lpc exit mem(arg5,f32,68), mem(arg1,f32,16)
+probe = mlow_fir1 enter arg1, mem(arg0,f32,arg1), mem(arg2,f32,2), mem(arg3,f32,1)
+probe = mlow_fir1 exit mem(arg4,f32,arg1), mem(arg3,f32,1)
+probe = mlow_iir1 enter arg1, mem(arg0,f32,arg1), mem(arg2,f32,2), mem(arg3,f32,1)
+probe = mlow_iir1 exit mem(arg4,f32,arg1), mem(arg3,f32,1)
+probe = mlow_float_to_s16_32767 enter arg2, mem(arg0,f32,arg2)
+probe = mlow_float_to_s16_32767 exit mem(arg1,i16,arg2)
+probe.limit = 1000
+probe.sections = first-decode
