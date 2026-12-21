@@ -1,6 +1,7 @@
 package com.github.auties00.mlow;
 
 import com.github.auties00.mlow.fixtures.FixtureStream;
+import com.github.auties00.mlow.testkit.AllocationRound;
 import com.github.auties00.smalt.audio.AudioBuffer;
 import com.github.auties00.smalt.audio.ChannelLayout;
 import com.github.auties00.smalt.track.Codec;
@@ -13,7 +14,6 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -910,9 +910,6 @@ class MlowEncoderTest {
     @Test
     @DisplayName("encoding allocates nothing once warm, with the settings changing")
     void allocation() throws Exception {
-        var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
-        assertTrue(threads.isThreadAllocatedMemorySupported() && threads.isThreadAllocatedMemoryEnabled(),
-                "per-thread allocation counting");
         var input = fixture("wb16k-speech-dtx").input();
         var floats = new float[input.length];
         for (var i = 0; i < input.length; i++) {
@@ -975,26 +972,13 @@ class MlowEncoderTest {
                 throw new AssertionError(e);
             }
         };
-        for (var i = 0; i < 3; i++) {
-            run.run();
-        }
-        var id = Thread.currentThread().threadId();
-        // The least of three rounds: a round may count a one-off of the JVM's own, such as the objects a
-        // deoptimization rematerializes, while a codec allocation shows in every round (and in the JMH gate, which
-        // runs without escape analysis).
-        var least = Long.MAX_VALUE;
-        for (var round = 0; round < 3 && least > 0; round++) {
-            var before = threads.getThreadAllocatedBytes(id);
-            run.run();
-            least = Math.min(least, threads.getThreadAllocatedBytes(id) - before);
-        }
-        assertEquals(0, least, "bytes allocated");
+        assertEquals(0, AllocationRound.measure(MlowEncoderTest.class, run), "bytes allocated");
     }
 
     @Test
     @DisplayName("a warm encoder allocates nothing after a bitrate change, for packet lengths it never made before")
     void allocationAfterBitrateChange() throws Exception {
-        var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+        var threads = AllocationRound.threads();
         var input = fixture("wb16k-speech-dtx").input();
         var e = new MlowEncoder(MlowEncoderOptions.builder().bitrate(8000).build());
         var out = new byte[1276];
@@ -1003,6 +987,7 @@ class MlowEncoderTest {
             lengths.set(e.encode(input, p * 960, out, 0, 1276).bytes());
         }
         e.setBitrate(51000);
+        AllocationRound.prepare(MlowEncoderTest.class);
         var id = Thread.currentThread().threadId();
         var fresh = 0;
         var bytes = 0L;

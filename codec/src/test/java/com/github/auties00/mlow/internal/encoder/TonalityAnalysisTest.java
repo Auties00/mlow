@@ -1,6 +1,7 @@
 package com.github.auties00.mlow.internal.encoder;
 
 import com.github.auties00.mlow.fixtures.FixtureStream;
+import com.github.auties00.mlow.testkit.AllocationRound;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -149,9 +150,6 @@ class TonalityAnalysisTest {
         @ValueSource(strings = {"stages-enc-analysis", "stages-enc-analysis-f120"})
         @DisplayName("a warm analysis allocates nothing per call")
         void none(String recipe) throws Exception {
-            var threads = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
-            assertTrue(threads.isThreadAllocatedMemorySupported() && threads.isThreadAllocatedMemoryEnabled(),
-                    "per-thread allocation counting");
             var calls = calls(recipe).toArray(new Call[0]);
             var analysis = new TonalityAnalysis(calls[0].rate());
             var info = new TonalityAnalysis.Info();
@@ -162,14 +160,8 @@ class TonalityAnalysisTest {
                     analysis.analyse(c.pcm(), 0, c.size(), c.frame(), c.second(), c.channels(), c.lsb(), info);
                 }
             };
-            for (var i = 0; i < 3; i++) {
-                run.run();
-            }
-            var id = Thread.currentThread().threadId();
-            var before = threads.getThreadAllocatedBytes(id);
-            run.run();
-            var after = threads.getThreadAllocatedBytes(id);
-            assertEquals(0, after - before, "bytes allocated over " + calls.length + " calls");
+            assertEquals(0, AllocationRound.measure(TonalityAnalysisTest.class, run),
+                    "bytes allocated over " + calls.length + " calls");
         }
     }
 }

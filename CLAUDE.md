@@ -110,8 +110,8 @@ and signatures for `mlow` and the parent pom only.
   `TrainingSignal`).
 
 Tests: `fixtures` (`FixtureStream`, `FixtureFile`, `FixtureManifest`, `Testdata`, `FixturesTest`), `testkit`
-(`CopiedState`, adapted from Smalt's), `fuzz`, `bench`, the stage tests under `internal.decoder`, `internal.encoder`
-and `internal.math`, and the API and contract tests at the top.
+(`CopiedState`, adapted from Smalt's; `AllocationRound`, the allocation tests' measure), `fuzz`, `bench`, the stage
+tests under `internal.decoder`, `internal.encoder` and `internal.math`, and the API and contract tests at the top.
 
 ## The oracle
 
@@ -275,7 +275,10 @@ These follow Smalt's rules (its `CLAUDE.md`, Rules) as they apply to a pair of a
   buffers samples and codes one frame per `poll()`, so `encode`, `poll` and `finish` are atomic without a checkpoint.
 - **Allocation.** Once warm, the array methods of both codecs (decode, conceal, recover and encode, 16-bit and float)
   and the decoder's pull path allocate nothing: every `MlowEncodeResult` is created when the class loads, and buffers
-  are sized at construction. The `ThreadMXBean` tests and the JMH gate hold it.
+  are sized at construction. The `ThreadMXBean` tests and the JMH gate hold it. The tests measure one round after three
+  warm ones (`testkit.AllocationRound`), after interning the string constants of the codec's classes and the test's and
+  loading their signatures' classes, which HotSpot otherwise does on the calling thread when it first queues one of a
+  class's methods for C2.
 - **No threads, no Vector API.** Codec work runs on the caller's thread; never start a thread. No Vector API until a
   measured need appears. Instances are not thread-safe.
 - **Limits.** A packet is bounded by the format (120 ms, the frame count in its TOC); an input that declares a size or

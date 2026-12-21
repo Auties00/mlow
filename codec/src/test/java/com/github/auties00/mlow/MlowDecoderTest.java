@@ -1,6 +1,7 @@
 package com.github.auties00.mlow;
 
 import com.github.auties00.mlow.fixtures.FixtureStream;
+import com.github.auties00.mlow.testkit.AllocationRound;
 import com.github.auties00.smalt.audio.ChannelLayout;
 import com.github.auties00.smalt.exception.MediaException;
 import com.github.auties00.smalt.track.Packet;
@@ -10,7 +11,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import java.lang.management.ManagementFactory;
 import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -756,9 +756,6 @@ class MlowDecoderTest {
     @Test
     @DisplayName("decoding, concealing and recovering allocate nothing once warm")
     void allocation() throws Exception {
-        var threads = (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
-        assertTrue(threads.isThreadAllocatedMemorySupported() && threads.isThreadAllocatedMemoryEnabled(),
-                "per-thread allocation counting");
         var stream = FixtureStream.load("fec-speech");
         var packets = stream.packets().toArray(new byte[0][]);
         var wideband = new MlowDecoder(MlowDecoderOptions.builder().postfilterMode(1).build());
@@ -867,13 +864,7 @@ class MlowDecoderTest {
                 throw new AssertionError(e);
             }
         };
-        for (var i = 0; i < 3; i++) {
-            run.run();
-        }
-        var id = Thread.currentThread().threadId();
-        var before = threads.getThreadAllocatedBytes(id);
-        run.run();
-        var after = threads.getThreadAllocatedBytes(id);
-        assertEquals(0, after - before, "bytes allocated over " + packets.length + " packets");
+        assertEquals(0, AllocationRound.measure(MlowDecoderTest.class, run),
+                "bytes allocated over " + packets.length + " packets");
     }
 }
