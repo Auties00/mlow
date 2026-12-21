@@ -298,7 +298,7 @@ class MlowDecoderTest {
             arrayPass(f[0], "every 7 3", false, options);
             arrayPass(f[0], "every 7 3", true, options);
             if (f[0].endsWith("wrap")) {
-                arrayPass(f[0], "gaps 7 3 2.5,7.5,20", false, options);
+                arrayPass(f[0], "gaps 7 3 2.5,7.5,20,5,12.5", false, options);
             }
         }
 

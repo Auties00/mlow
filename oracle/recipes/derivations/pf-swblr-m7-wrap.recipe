@@ -1,8 +1,8 @@
 # LPC postfilter mode 7 with requests 4096 = 2147483647 and 4098 = 2, whose 32-bit sum wraps to -2147483647: an on
 # state turns off at every evaluation, an off state turns on. The module evaluates the hysteresis twice per MLow call
-# (before the frame decode and in it; only the first for a lost span below 10 ms), which the default thresholds
-# never tell apart. pf-swblr-m7-hyst's stream, decoded at 48 kHz, plain, with losses and with lost spans of 2.5,
-# 7.5 and 20 ms
+# (before the frame decode and in it; only the first for a concealed piece of 2.5 or 7.5 ms), which the default
+# thresholds never tell apart. pf-swblr-m7-hyst's stream, decoded at 48 kHz, plain, with losses and with lost spans
+# of 2.5, 7.5, 20, 5 (concealed as 10) and 12.5 ms (a 10 ms piece, then 2.5)
 signal = speech seed=41 seconds=6
 encoder.rate = 48000
 encoder.ctl = 4024=3001 4012=0 4010=9 4002=8000 4016=0 4022=1 4050=1 4076=1
@@ -11,4 +11,4 @@ decoder.rate = 48000
 decoder.ctl = 4050=1 4058=7 4096=2147483647 4098=2
 decode = plain
 decode = every 7 3
-decode = gaps 7 3 2.5,7.5,20
+decode = gaps 7 3 2.5,7.5,20,5,12.5

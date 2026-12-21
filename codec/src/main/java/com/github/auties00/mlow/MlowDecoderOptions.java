@@ -107,10 +107,12 @@ public final class MlowDecoderOptions {
      * <p>The decoder measures the bitrate of the active packets it decodes, from 4000 to 30000 bits per second, and
      * smooths it. In mode 7 the attenuation turns on once the measure falls below this bitrate, and off once it
      * rises above this bitrate plus {@link #neuralMargin()}, that sum taken in 32-bit two's complement arithmetic.
-     * As WhatsApp's codec does, the decoder tests these conditions twice for every packet it decodes and every span
-     * it conceals, and once for a lost span below 10 ms. The second test changes nothing unless the sum wraps to a
-     * negative value: then each test reverses the state, so the attenuation keeps its state through decoded packets
-     * and longer concealed spans, and reverses it at each lost span below 10 ms. Other modes ignore it.
+     * As WhatsApp's codec does, the decoder tests these conditions twice for every MLow frame it decodes and every
+     * piece of an MLow concealment (a lost span is concealed in pieces of at most 20 ms, 5 ms concealed as 10), once
+     * for a concealed piece of 2.5 or 7.5 ms, and never for CELT packets or the spans concealed after them. The second
+     * test changes nothing unless the sum wraps to a negative value: then each test reverses the state, so the
+     * attenuation keeps its state except at a concealed piece of 2.5 or 7.5 ms, which reverses it. Other modes
+     * ignore it.
      *
      * @return the bitrate in bits per second, 0 or more; 15000 by default
      */

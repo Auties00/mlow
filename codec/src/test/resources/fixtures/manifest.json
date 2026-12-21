@@ -2032,9 +2032,9 @@
     {
       "recipe": "pf-swblr-m7-wrap",
       "file": "pf-swblr-m7-wrap.mlfx.gz",
-      "recipe_sha256": "8cdb82dba235cc13140b87de99f25796e7c65db173400c130b3c820bf3cb55d8",
-      "payload_sha256": "a642564b2ed35808e79f749e5f22649e9484868e6937cc96e4ed7b0caa891a8a",
-      "payload_bytes": 2258242,
+      "recipe_sha256": "f2a680bd4d03cb65c47fe504162c184b9dd76bcf5707ef8150ec7bb9b0e1f56b",
+      "payload_sha256": "9673a6e96816802ee97a23e107ffa90ec8a95843e44a74e728efdf15494bfcad",
+      "payload_bytes": 2258249,
       "identical_on": ["nov", "sep"],
       "signal": "speech seed=41 seconds=6",
       "input_sha256": "01672b41db9400bba26aca877ce8c824d9f727559c3887e52b822e053df7a0b9",
@@ -2050,7 +2050,7 @@
       "probe_records": 0,
       "packet_bytes": 11736,
       "decoded_samples": 829920,
-      "file_sha256": "a642564b2ed35808e79f749e5f22649e9484868e6937cc96e4ed7b0caa891a8a"
+      "file_sha256": "9673a6e96816802ee97a23e107ffa90ec8a95843e44a74e728efdf15494bfcad"
     },
     {
       "recipe": "pf-swblr8k-m1",

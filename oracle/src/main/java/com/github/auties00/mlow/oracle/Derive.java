@@ -633,10 +633,12 @@ public final class Derive {
         boolean firstPass = true;
         int frame = r.frameSamples(r.encoderRate());
         int count = input.length / channels / frame;
-        for (SortedMap<Integer, ?> byPacket : List.of(r.encoderAppend(), r.decoderPackets(), r.schedule(),
-                r.encoderSwitch())) {
+        Map<String, SortedMap<Integer, ?>> byKey = Map.of("encoder.append", r.encoderAppend(), "decoder.packet",
+                r.decoderPackets(), "encoder.schedule", r.schedule(), "encoder.switch", r.encoderSwitch());
+        for (Map.Entry<String, SortedMap<Integer, ?>> e : byKey.entrySet()) {
+            SortedMap<Integer, ?> byPacket = e.getValue();
             if (!byPacket.isEmpty() && (byPacket.firstKey() < 0 || byPacket.lastKey() >= count)) {
-                throw new IOException(r.name() + ": a packet index outside 0 to " + (count - 1));
+                throw new IOException(r.name() + ": " + e.getKey() + " names a packet outside 0 to " + (count - 1));
             }
         }
         w.text(Fixture.SECTION, "encode");
