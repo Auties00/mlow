@@ -139,7 +139,8 @@ The packet layer is libopus's decoder and encoder structure with MLow in SILK's 
 - A switch between MLow and CELT uses libopus's transition machinery: a 5 ms CELT redundancy frame at the end of an
   MLow frame's payload cross-faded over 2.5 ms, or a concealed piece of the previous mode faded into the new one.
 - The encoder, configured as WhatsApp configures it (`OPUS_SIGNAL_VOICE`, bitrates up to 51000 bit/s), always picks
-  MLow. CELT packets come only from encoders configured otherwise; the decoder handles them in full.
+  MLow. CELT packets come only from encoders configured otherwise; the decoder handles them in full: every
+  bandwidth, frames of 2.5 to 20 ms, packets of several frames, and stereo packets, mixed down to mono.
 
 `decoder/celt.md` describes the decoder's side and `encoder/opus-layer.md` the encoder's.
 

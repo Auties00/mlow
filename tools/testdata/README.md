@@ -76,7 +76,8 @@ others that read a stage's records, such as `MlowPacketsTest.tocFields`.
 - A probe part that is present but is not the one the manifest records always fails its test: fetch again.
 
 CI's `build` job runs every test without the data. Its `stages` job fetches the data and runs the suite with
-`MLOW_TEST_REQUIRE_TESTDATA=true`; it runs once the repository variable `MLOW_TESTDATA_PUBLISHED` is `true`.
+`MLOW_TEST_REQUIRE_TESTDATA=true`; it runs when the repository variable `MLOW_TESTDATA_PUBLISHED` is `true`, as it
+is on the published repository.
 
 ## How the data is packed
 

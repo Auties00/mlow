@@ -282,31 +282,34 @@ These follow Smalt's rules (its `CLAUDE.md`, Rules) as they apply to a pair of a
 
 Each is deliberate; lifting one starts with a fixture derived on both builds.
 
-- **Two coded channels** (TOC bit 0) are refused as `Unsupported`: the oracle has no stereo encoder input, so there is
-  no fixture. Stereo CELT has no fixture either.
-- **Multi-frame MLow packets** decode (each frame takes one slot of the first frame's duration), but only crafted
-  packets test them: the module's encoder makes them only in CBR (request 4006 = 0), which `sep`'s encoder refuses
-  (-3), so no such fixture passes the drift check. A recipe option that repacketizes single-frame packets would close
-  the gap. The encoder does not offer CBR padding.
-- **Behavior tested against the spec only:** the silence of a payload not consumed to within 0 to 4 bytes, and the
-  concealment of losses shorter than 10 ms. A recipe option that feeds given bytes to the decoder would test them
-  against the module.
-- **CELT in 2.5 ms frames** has no fixture (5, 10 and 20 ms do).
-- **The decode gain** (request 4034) is not offered: `sep` and `nov` give different output for it, WhatsApp's
-  settings have no path to it, and a caller can apply gain on its side. mlow decodes at gain 0, where the builds agree
-  and the Opus layer passes the MLow samples unchanged.
+- **Two coded channels** (TOC bit 0) of an MLow packet are refused as `Unsupported`: there is no fixture of them.
+  The module's encoder makes them from a stereo input, which the oracle's `signal.right` gives it, so a fixture
+  derived on both builds is the way to lift this. Stereo CELT packets are decoded and downmixed, checked by
+  `celt-stereo`.
+- **CBR.** The encoder does not offer CBR padding: `sep`'s encoder refuses request 4006 = 0 (-3), so no CBR packet of
+  the encoder passes the drift check. The decoder takes `nov`'s CBR packets (`multiframe-cbr`, given to both builds
+  through `decoder.packet`) and packets of several frames framed by hand (`multiframe-joined`, `celt-padded`).
+- **The decode gain** (request 4034) is not offered: `sep` and `nov` give different output for it. WhatsApp's codec
+  wrapper sets it when the codec configuration carries a nonzero `decoder_gain` entry; a caller can apply the gain on
+  its side. mlow decodes at gain 0, where the builds agree and the Opus layer passes the MLow samples unchanged.
+- **Decoder complexity** (request 4010) is not offered and stays at its default, 10. It gates only the neural networks
+  and the first of mode 7's two hysteresis evaluations (`spec/decoder/highband.md`), which differ from one only when
+  `neuralBitrate + neuralMargin` wraps.
 - **The neural networks** (the DNN postfilter, the bandwidth extension, deep PLC) are not implemented: their weights
   are not in the module, and no path that WhatsApp Web's settings take reaches them. Postfilter modes 5 to 7 carry
-  only their non-neural effects (the gate, the high band's level, mode 7's bitrate meter, at the module's default
-  parameters; requests 4096 and 4098 are not offered).
-- **RED**, the secondary encode that reads requests 4054, 4056 and 4084, is out of scope; `HighbandAnalysis`'s modes
-  for it are ported but untested.
+  only their non-neural effects (the gate, the high band's level, mode 7's bitrate meter, whose bitrate and margin,
+  requests 4096 and 4098, are decoder options).
+- **RED**, the secondary encode that reads requests 4054, 4056 and 4084, is out of scope; `HighbandAnalysis` has only
+  the main encoder's plain mode of the module's high-band analysis; the modes for RED are not ported.
 - **Encoder input** is 16 kHz mono through the public API (the internal `PacketEncoder` takes 8 to 48 kHz and is
-  tested at all of them); float input is rounded to 16 bits as the Opus layer rounds it.
+  tested at all of them; exposing the other rates waits on the owner's decision); float input is rounded to 16 bits
+  as the Opus layer rounds it.
 - **Requests the encoder API does not offer:** 4052, 4064, 4070, 4072 and 4105, which WhatsApp never sends (they stay
-  at the module's defaults); 4076, fixed at 1 as WhatsApp sets it; 4036, the input bit depth (16-bit input only). Rate
-  switches and frame-duration changes inside one stream are not offered (the frame duration is an option, and
-  `copyFrom` refuses another one); the oracle exercises rate changes only by restarting the encoder.
+  at the module's defaults); 4076, fixed at 1 as WhatsApp sets it; 4036, the input bit depth (16-bit input only);
+  4092 and 4094, which WhatsApp sends when configured and which do not change MLow packets
+  (`spec/encoder/settings.md`; `fec-r4094` for 4094). Rate switches and frame-duration changes inside one stream are
+  not offered (the frame duration is an option, and `copyFrom` refuses another one); the oracle exercises rate changes
+  only by restarting the encoder.
 
 ## Documentation
 
@@ -340,8 +343,8 @@ ASCII, lines of at most 120 characters, American spelling, no history, no refere
   checked too.
 - CI (`.github/workflows/ci.yml`): `build` runs `testdata.py covers`, `mvn verify` from the repository alone, the
   allocation gate and every fuzz target; `stages` pulls the probe parts and runs the suite again, failing on any
-  `env:mlow-testdata` skip (it runs once the archives are published and the repository variable
-  `MLOW_TESTDATA_PUBLISHED` is `true`).
+  `env:mlow-testdata` skip. It runs when the repository variable `MLOW_TESTDATA_PUBLISHED` is `true`, as it is on the
+  published repository, whose archives are on GHCR; a fork without them leaves it unset.
 
 ## Releasing
 

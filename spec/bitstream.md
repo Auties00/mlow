@@ -93,8 +93,11 @@ duration is followed by silence to the end of its slot, and one whose TOC gives 
 invalid. A packet whose frame count times that duration exceeds 120 ms is invalid. A frame of at most one payload
 byte is concealed in its slot.
 
-The reference codec's encoder makes packets of several frames only with constant bitrate (which also pads every packet);
-in the variable-bitrate operation WhatsApp uses, every packet is one frame. Decoders must accept both.
+The reference codec's encoder uses this framing only with constant bitrate (request 4006 = 0, which one of its two
+pinned builds refuses): in the streams derived with it, every packet holds one frame with a count of 1, padded to
+the packet's capacity (`max_data_bytes`, at most 1276 bytes, whatever the bitrate), or without the padding flag when
+the frame fills the capacity. In the variable-bitrate operation WhatsApp uses, every packet is one frame without this
+framing. Decoders must accept both, and packets of several frames.
 
 ## Payload structure
 

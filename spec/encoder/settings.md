@@ -16,8 +16,12 @@ those of a new encoder or decoder of the reference codec; "WhatsApp" names what 
 | 4012 in-band FEC | 0 to 2 in the reference codec (nonzero: on); off and on (0 and 1) in the reference implementation, and no fixture uses 2 | 0 | at creation and later | `encode.fec` | in-band redundancy (`rate.md`, `frame.md`) |
 | 4014 packet loss | 0 to 100 percent | 0 | from the call's loss estimate | none (not a server parameter) | the FEC share; with 0, in-band FEC codes nothing |
 | 4016 DTX | 0, 1 | 0 | at creation and later | `rc.dtx` | DTX packets and comfort-noise updates (`vad.md`) |
+| 4022 force channels | auto (-1000), 1, 2 | auto | 1 | | the coded channel count of a stereo input; with mono input, none |
 | 4024 signal | auto, voice, music | auto | 3001 (voice) | | voice keeps the packet layer in MLow (`opus-layer.md`) |
+| 4028 reset | | | | | returns the encoder to its initial state, keeping its settings |
+| 4031 final range (get) | | | | | the range coder's final state after the last packet |
 | 4036 LSB depth | 8 to 24 | 24 | | | the tonality analysis and its digital-silence test use `min(16, depth)` |
+| 4046 phase inversion disabled | 0, 1 | 0 | | | turns off CELT's stereo phase inversion; MLow packets do not use it |
 | 4050 MLow | 0, 1 | 0 | 1, on the encoder and the decoder | `encode.use_mlow_codec_v1` | selects MLow in place of SILK |
 | 4052 input high-pass | 0 to 250 Hz | 35 | no | | the input high-pass cutoff (`frame.md`); 0 turns it off |
 | 4054 RED complexity | 0 to 10 | 9 | at creation and later ("RED secondary complexity") | `rc.mlow_red_secondary_complexity` | the RED encoder's complexity (below) |
@@ -35,8 +39,12 @@ those of a new encoder or decoder of the reference codec; "WhatsApp" names what 
 | 4084 reuse high band | 0, 1 | 0 | at creation, from a configuration byte | `encode.mlow_reuse_hb_data` (by its meaning) | the RED encoder reuses the main encoding's high band (below) |
 | 4090 VAD threshold | 0 to 100 (hundredths) | 5 | at creation and later ("Opus DTX VAD threshold") | `rc.opus_vad_threshold` | the detector's activity threshold (`vad.md`) |
 | 4092 non-speech bitrate | | 0 | at creation and later | `rc.opus_non_speech_bitrate` | none: the MLow path does not read it |
+| 4094 FEC loss threshold | 1 to 100 percent | 5 | at creation, when configured | | the loss up to which the packet layer's FEC decision (libopus's `decide_fec`, where the threshold is a fixed 5) turns FEC off instead of narrowing the bandwidth; none: the decision does not reach the MLow encoder (fixture `fec-r4094`) |
 | 4102 DRED duration | | 0 | | | off; no bitrate goes to DRED |
 | 4105 CELT bitrate | | 0 | no | | forces CELT at or above the given bitrate; not supported by the reference implementation |
+| 10024 LFE, 10026 energy mask | | off | no | | libopus's requests for the channels of a multistream surround encoder (an LFE channel is coded as CELT only) |
+| 11002 force mode | auto, 1000 to 1002 | auto | no | | 1002 forces CELT; the oracle's CELT recipes use it |
+| 11018 voice ratio | -1, 0 to 100 | -1 | | | libopus's voice estimate override; with request 4024 = 3001 the estimate is 127 already |
 
 Packet durations: 10, 20, 60 and 120 ms (`opus-layer.md`). Application: VoIP (2048), WhatsApp's default (its
 configuration selects 2048, 2049 or 2051).
@@ -85,17 +93,20 @@ store. The reference implementation does not implement the RED encoder.
 | 4050 MLow | 0, 1 | 0 | 1 | `encode.use_mlow_codec_v1` | reads MLow frames in place of SILK |
 | 4058 postfilter mode | 0 to 7 | 3 | from `lpcPostfilterMode` (8 or more becomes 3) | `decode.mlow_post_filter` (parameter `mlow_enable_lpc_postfilter`, field trial `WebRTC-MLowDecoder-lpcPostfilterMode`) | the LPC postfilter and the neural modes' high-band gain (`../decoder/postfilter.md`, `../decoder/highband.md`) |
 | 4074 cutoff | 8000, 12000, 16000, 24000 Hz | 24000 | from `lpfCutoffHz` (other values become 24000) | `decode.mlow_dec_cutoff_hz` (field trial `WebRTC-MLowDecoder-lowPassCutoffFrequencyHz`) | the 32 kHz layouts' high band and 48 kHz output path (`../decoder/highband.md`) |
-| 4096 neural postfilter bitrate | | 15000 | from `dnnPfBitrate` | `mlow_dnn_pf_activating_bitrate` | mode 7's hysteresis threshold (`../decoder/highband.md`) |
-| 4098 neural postfilter margin | | 2000 | from `dnnPfMargin` | `mlow_dnn_pf_margin` | mode 7's hysteresis margin |
+| 4096 neural postfilter bitrate | 0 and up | 15000 | from `dnnPfBitrate` | `mlow_dnn_pf_activating_bitrate` | mode 7's hysteresis threshold (`../decoder/highband.md`) |
+| 4098 neural postfilter margin | 0 and up | 2000 | from `dnnPfMargin` | `mlow_dnn_pf_margin` | mode 7's hysteresis margin |
 | 4100 neural postfilter warm-up | | 0 | from `dnnPfWarmup` | `mlow_dnn_pf_warmup_frames` | no effect on the output (the networks never run) |
 | 4107 bandwidth extension | 0, 1 | 0 | from `bwenetRequested` | `mlow_bwenet_enable` | no effect on the output (the network never runs) |
-| 4010 complexity | 0 to 10 | 10 | | | gates the neural networks only (they need weights the decoder never receives): no effect on the output |
-| 4034 gain | Q8 dB | 0 | from `decoder_gain` | | the Opus decode gain; the two pinned builds of the reference codec apply it differently, so the reference implementation does not offer it and decodes at gain 0 |
+| 4009 bandwidth (get) | | | | | the last packet's bandwidth |
+| 4010 complexity | 0 to 10 | 10 | | | gates the neural networks (they need weights the decoder never receives) and, from 7 up, the MLow call's first evaluation of mode 7's hysteresis (`../decoder/highband.md`): no effect on the output unless 4096 + 4098 wraps; the reference implementation decodes at 10 |
+| 4028 reset, 4031 final range (get) | | | | | the decoder's initial state, keeping its settings; the range decoder's final state |
+| 4034 gain | Q8 dB, -32768 to 32767 | 0 | at codec creation, when the codec configuration carries a nonzero `decoder_gain` entry | | the Opus decode gain; the two pinned builds of the reference codec apply it differently, so the reference implementation does not offer it and decodes at gain 0 |
+| 4046 phase inversion disabled | 0, 1 | 0 | | | turns off CELT's stereo phase inversion; the reference implementation decodes at the default |
 | 4078, 4110 | flags | 0 | 4110 = 0 | | no effect on the output |
 | 4085, 4089, 4109, 4113, 4114 | weight blobs | none | never issued | | load neural network weights; the decoder never receives any |
 
 The decoder's output rate is 8, 16, 24 or 48 kHz (`../decoder/output.md`). The reference implementation's public
-decoder offers the output rate, the postfilter mode and the cutoff; mode 7 uses the default bitrate and margin.
+decoder offers the output rate, the postfilter mode, the cutoff, and mode 7's bitrate and margin.
 
 Implementation: `MlowEncoderOptions`, `MlowDecoderOptions`, `internal.encoder.PacketEncoder`, `EncoderControl`,
 `FrameEncoder` (complexity), `PitchAnalysis.configure`.

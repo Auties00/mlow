@@ -120,9 +120,10 @@ The packet layer (`frame.md`, `celt.md`) works on floats:
 For an MLow packet steps 1 and 3 give back exactly the 16-bit samples of the output stage. A float output is the
 16-bit output times `2^-15`.
 
-The reference codec's decode gain (request 4034, default 0) would scale the floats before step 2 with `celt_exp2`;
-its builds disagree on its effect, it is not part of WhatsApp's decoder settings, and this specification decodes at
-gain 0, where the MLow samples pass unchanged.
+The reference codec's decode gain (request 4034, default 0) would scale the floats before step 2 with `celt_exp2`.
+WhatsApp's codec wrapper sets it when the decoder is created, from a nonzero `decoder_gain` entry of the codec's
+configuration (`../encoder/settings.md`). Its builds disagree on its effect, so this specification decodes at gain 0,
+where the MLow samples pass unchanged.
 
 ## Tables
 

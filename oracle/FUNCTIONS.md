@@ -93,23 +93,26 @@ SMPL (+104), 4058 postfilter mode (+60, default 3), 4074 cutoff (8000, 12000, 16
 extension requested (+92, `nov`), 4110 (+100, a flag, `nov`), weight blobs 4085, 4089, 4109, 4113, 4114.
 
 **Encoder** (`opus_encoder_ctl` 7853; `nov` offsets): 4002 bitrate (+76496), 4006 VBR, 4010 complexity (+44, +76312,
-+393456; default 9), 4012 in-band FEC (+48, +76320, +76520), 4014 packet loss (+40, +76308, +393488), 4016 DTX
-(+76516), 4022 force channels (+76448), 4024 signal, 4028 reset, 4031 final range, 4046, 4050 SMPL (+76432), 4052
-input high-pass cutoff (+76356, default 35), 4054 RED complexity (+76316, default 9), 4060 subframe importance
-(value / 100 as a float at +76360, default 0.2), 4062 (+76364), 4064 (+76372), 4066 (+76376), 4068 (+76380), 4070
-(+76388), 4072 (+76384), 4076 (+76368), 4080 DTX hangover in ms (+76424, default 60), 4084 (+76428), 4090 (+60, and
-value / 100 at +76420; defaults 5 and 0.05), 4092 (+64), 4094 (+94912, default 5), 4102 (+94468), 4105 (+76468),
-10024, 10026, 11018. The meaning of each is in `spec/encoder/settings.md`; `offsets.tsv` names the field of 4080
-`encoder_dtx_hangover_ms`.
++393456; default 9), 4012 in-band FEC (+48, +76320, +76520), 4014 packet loss (+40, +76308, +393488), 4016 DTX (+76516),
+4022 force channels (+76448), 4024 signal, 4028 reset, 4031 final range, 4046 phase inversion, 4050 SMPL (+76432), 4052
+input high-pass cutoff (+76356, default 35), 4054 RED complexity (+76316, default 9), 4060 subframe importance (value /
+100 as a float at +76360, default 0.2), 4062 (+76364), 4064 (+76372), 4066 (+76376), 4068 (+76380), 4070 (+76388), 4072
+(+76384), 4076 (+76368), 4080 DTX hangover in ms (+76424, default 60), 4084 (+76428), 4090 (+60, and value / 100 at
++76420; defaults 5 and 0.05), 4092 (+64), 4094 (+94912, default 5, 1 to 100: the loss threshold of the FEC decision in
+`opus_encode_native_classic` 7845, libopus's fixed 5 in `decide_fec`), 4102 (+94468), 4105 (+76468), 10024 LFE, 10026
+energy mask, 11002 force mode, 11018 voice ratio. The meaning of each, and of the decoder requests above, is in
+`spec/encoder/settings.md`; `offsets.tsv` names the field of 4080 `encoder_dtx_hangover_ms`.
 
-**Who sets them.** WhatsApp's codec wrapper (`wa_opus.cc`, 9937) creates the encoder with the call's rate, channels
-and application and sends 4024 = 3001 (voice), 4012, its complexity (parameter `encoder_complexity`, default 1),
-4002 only without `auto_bitrate` and at most 51000, 4006 = 0 with `cbr`, 4016, 4092 and 4094 when configured, 4022,
-then for MLow 4050 = 1 on the encoder and the decoder, 4066, 4068 and 4080 from its configuration, 4076 = 1, decoder
-4058 and 4074, and 4056, 4054, 4082 and 4084. The WebRTC decoder factory (7556) builds `AudioDecoderMLowImpl`
-(constructor 7887), which sends 4050 = 1, 4110 = 0, 4058 (8 or more becomes 3), 4074 (anything but 8, 12, 16 or
-24 kHz becomes 24000), 4096, 4098, 4100, a get of 8010, and 4107. The values come from server-delivered voip
-parameters (`spec/encoder/settings.md` lists their names).
+**Who sets them.** WhatsApp's codec wrapper (`wa_opus.cc`, 9937) creates the encoder with the call's rate, channels and
+application and sends 4024 = 3001 (voice), 4012, its complexity (parameter `encoder_complexity`, default 1), 4002 only
+without `auto_bitrate` and at most 51000, 4006 = 0 with `cbr`, 4016, 4092 and 4094 when configured, 4022, then for MLow
+4050 = 1 on the encoder and the decoder, 4066, 4068 and 4080 from its configuration, 4076 = 1, decoder 4058 and 4074,
+and 4056, 4054, 4082 and 4084. It also looks up a `decoder_gain` entry among the codec configuration's key and value
+strings (a string compare, 4676, and an integer parse, 4682; its assertions name the function `opus_codec_open`) and,
+when the value is nonzero and fits 16 bits, sends decoder request 4034 with it. The WebRTC decoder factory (7556) builds
+`AudioDecoderMLowImpl` (constructor 7887), which sends 4050 = 1, 4110 = 0, 4058 (8 or more becomes 3), 4074 (anything
+but 8, 12, 16 or 24 kHz becomes 24000), 4096, 4098, 4100, a get of 8010, and 4107. The values come from server-delivered
+voip parameters (`spec/encoder/settings.md` lists their names).
 
 ## The neural networks
 

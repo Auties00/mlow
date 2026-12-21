@@ -12,15 +12,28 @@ and the encoder match the codec shipped in WhatsApp Web bit for bit.
 ## Status
 
 - **Decoder: bit-exact.** Every decoded sample, and the range decoder's final state after every packet, equal those
-  of WhatsApp Web's codec. It decodes MLow packets coded at 16 kHz, or at 32 kHz with a high band, the CELT packets
-  an MLow stream may switch to, and the switches between the two. It conceals lost packets and rebuilds them from
-  in-band FEC. Output is 16-bit or float mono at 8, 16, 24 or 48 kHz.
+  of WhatsApp Web's codec. It decodes MLow packets coded at 16 kHz, or at 32 kHz with a high band, packets of
+  several frames and padded packets (the form constant-bitrate encoders send), the CELT packets an MLow stream may
+  switch to (every bandwidth, 2.5 to 20 ms frames, mono or stereo), and the switches between the two. It conceals
+  lost packets and rebuilds them from in-band FEC. Output is 16-bit or float mono at 8, 16, 24 or 48 kHz.
 - **Encoder: bit-exact.** Every packet, and the range encoder's final state after it, equal those of WhatsApp Web's
   codec for the same input and the same sequence of settings. Input is 16 kHz mono in frames of 10, 20, 60 or
   120 ms; output is one MLow packet per frame, with DTX, comfort noise and in-band FEC.
+- **What the comparison covers.** Bit-exactness is checked on the streams of the test fixtures (see
+  [How correctness is checked](#how-correctness-is-checked)). Not compared with WhatsApp's codec:
+  - packets the decoder refuses: MLow packets with two coded channels, and malformed packets, some of which
+    WhatsApp's codec would decode (a CELT table of contents inside an MLow packet, which it reads as comfort noise);
+  - payload bytes no fixture holds: arbitrary packets are fuzzed for robustness, not compared;
+  - the settings below that are not supported.
 - **Not supported:**
-  - stereo: the encoder is mono, and the decoder refuses MLow packets with two coded channels;
+  - stereo: the encoder is mono, and the decoder refuses MLow packets with two coded channels (it decodes stereo CELT
+    packets, mixed down to mono);
   - CBR padding: the encoder codes variable-size packets only;
+  - the decode gain WhatsApp's codec can apply: its two builds apply it differently, so mlow decodes at gain 0; scale
+    the output instead;
+  - the neural networks (the DNN postfilter, the bandwidth extension, deep packet loss concealment): their weights are
+    not in WhatsApp Web's codec, whose output is the same as with them off. Postfilter modes 5 to 7 keep their other
+    effects on the high band;
   - RED: the secondary redundant encoding is not implemented. Redundancy packing, like RTP framing, is left to the
     caller.
 
@@ -176,6 +189,8 @@ Options are immutable. Build them with `builder()`, take `defaults()`, or change
 | `sampleRate` | 8000, 16000, 24000, 48000 | 16000 | Output rate; other rates than the coded one are resampled as WhatsApp's codec resamples them |
 | `postfilterMode` | 0 to 7 | 3 | LPC postfilter mode, WhatsApp's `decode.mlow_post_filter` setting |
 | `cutoff` | 8000, 12000, 16000, 24000 | 24000 | Low-pass cutoff of packets coded at 32 kHz, WhatsApp's `decode.mlow_dec_cutoff_hz` setting |
+| `neuralBitrate` | 0 and up, bit/s | 15000 | Measured bitrate below which postfilter mode 7 turns on, WhatsApp's `mlow_dnn_pf_activating_bitrate` setting |
+| `neuralMargin` | 0 and up, bit/s | 2000 | Margin above `neuralBitrate` at which mode 7 turns off, WhatsApp's `mlow_dnn_pf_margin` setting |
 
 ### `MlowEncoderOptions`
 
@@ -228,7 +243,8 @@ flags.
   results are immutable and thread-safe. `MlowToc` and `MlowPackets` are stateless.
 - **Allocation.** Once warm, the array methods allocate nothing: the encoder returns shared result instances.
 - **Malformed input.** A malformed packet throws `MediaException.Malformed`, an MLow packet with two coded channels
-  `MediaException.Unsupported`. Either leaves the decoder as it was.
+  `MediaException.Unsupported`. Either leaves the decoder as it was. Some packets WhatsApp's codec would misread
+  rather than refuse are malformed here too.
 - **Misuse.** Bad arguments throw `IllegalArgumentException` or `IndexOutOfBoundsException`; a null argument throws
   `NullPointerException`.
 - **Interrupts.** Every call that decodes or encodes declares `InterruptedException`. A call that throws it has had
@@ -266,9 +282,12 @@ SHA-256 in `oracle/builds.tsv`, derive every fixture, and a fixture is kept only
 The tests compare mlow with those records, bit for bit:
 
 - **every stage** of the decoder and the encoder, against its probe records;
-- **end to end**, every packet, final range and decoded sample of 148 fixtures: both coded layouts, every frame
+- **end to end**, every packet, final range and decoded sample of 158 fixtures: both coded layouts, every frame
   duration and output rate, complexities 0 to 10, DTX and comfort noise, in-band FEC, lost packets, every
-  postfilter mode and cutoff, CELT packets and the switches, settings changed mid-stream and small packet buffers.
+  postfilter mode and cutoff, CELT packets in every bandwidth and frame duration, mono and stereo, and the switches,
+  packets of several frames and padded packets, payloads longer or shorter than their frames, settings changed
+  mid-stream and small packet buffers. Packets the module's encoder does not make (padded and several-frame packets,
+  changed payloads) are given to both builds as bytes.
 
 Beyond parity:
 
