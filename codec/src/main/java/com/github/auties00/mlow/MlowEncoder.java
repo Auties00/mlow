@@ -14,12 +14,14 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Encodes mono speech at 8, 12, 16, 24 or 48 kHz into MLow packets, byte for byte as the encoder of WhatsApp Web's
- * voip module does through its Opus layer with the voice signal type and the VoIP application.
+ * Encodes mono or stereo speech at 8, 12, 16, 24 or 48 kHz into MLow packets, byte for byte as the encoder of
+ * WhatsApp Web's voip module does through its Opus layer with the voice signal type and the VoIP application, given
+ * the call's channel count as WhatsApp's codec gives it.
  *
  * <p>The array methods ({@link #encode(short[], int, byte[], int, int)} and its float overload) are the codec kernel:
- * each codes one frame of {@link #frameSize()} samples, the {@linkplain MlowEncoderOptions#frameDurationMillis()
- * duration of the options}, into one packet in a caller's array, and returns a shared {@link MlowEncodeResult}: the
+ * each codes one frame of {@link #frameSize()} samples per channel, the
+ * {@linkplain MlowEncoderOptions#frameDurationMillis() duration of the options}, stereo samples interleaved, left
+ * first, into one packet in a caller's array, and returns a shared {@link MlowEncodeResult}: the
  * packet's length, its kind (a coded frame, a comfort-noise update or a one-byte frame of discontinuous transmission)
  * and the voice activity decision. With the same input and the same sequence of settings, the packets and the
  * {@linkplain #finalRange() final ranges} equal the module's. Float input is rounded to 16 bits first, as the module's
@@ -32,7 +34,9 @@ import java.util.Optional;
  * <ul>
  * <li>{@link MlowToc#frameDurationMicros(int)} is the duration of the options, and {@link MlowToc#codedRate(int)}
  * is 16000 for input at 8, 12 or 16 kHz, coded in the 16 kHz layout, and 32000 for input at 24 or 48 kHz, coded in
- * the 32 kHz layout; every packet is MLow ({@link MlowToc#mode(int)}), mono, never several frames;</li>
+ * the 32 kHz layout; every packet is MLow ({@link MlowToc#mode(int)}), never several frames, of one coded channel
+ * for mono input and of one or two for stereo input ({@link MlowToc#channels(int)},
+ * {@link MlowEncoderOptions#channels()});</li>
  * <li>{@link MlowToc#isLowBitrate(int)} reports the layout the encoder picks when the bitrate left after the in-band
  * FEC share is at most 12000, 10200, 8700 or 8700 bits per second in frames of 10, 20, 60 or 120 ms in the 16 kHz
  * layout, and at most 12500, 10700, 9200 or 9200 in the 32 kHz layout;</li>
@@ -68,6 +72,8 @@ public final class MlowEncoder implements AudioEncoder {
     private final MlowEncoderOptions options;
     /** The input rate. */
     private final int sampleRate;
+    /** The input channels. */
+    private final int channels;
     /** The samples by which the decoded output lags the input, at the input rate ({@link #delay(int)}). */
     private final int delay;
     private final int frameSize;
@@ -89,13 +95,13 @@ public final class MlowEncoder implements AudioEncoder {
     private boolean speechActivityFlatness;
     private int subframeImportance;
 
-    /** The buffered samples of the pull path, from {@link #head} to {@link #tail}. */
+    /** The buffered samples of the pull path, interleaved, from {@link #head} to {@link #tail}. */
     private float[] fifo;
     private int head;
     private int tail;
-    /** The samples received, by both paths, padding excluded. */
+    /** The samples per channel received, by both paths, padding excluded. */
     private long inputSamples;
-    /** The samples coded into packets, by both paths. */
+    /** The samples per channel coded into packets, by both paths. */
     private long codedSamples;
     /** Whether {@link #finish()} ran. */
     private boolean finished;
@@ -115,10 +121,11 @@ public final class MlowEncoder implements AudioEncoder {
     public MlowEncoder(MlowEncoderOptions options) {
         this.options = Objects.requireNonNull(options, "options");
         this.sampleRate = options.sampleRate();
+        this.channels = options.channels();
         this.delay = delay(sampleRate);
         this.frameSize = sampleRate / 1000 * options.frameDurationMillis();
-        this.encoder = new PacketEncoder(sampleRate);
-        this.fifo = new float[2 * frameSize];
+        this.encoder = new PacketEncoder(sampleRate, channels);
+        this.fifo = new float[2 * frameSize * channels];
         bitrate = options.bitrate().orElse(0);
         complexity = options.complexity();
         inbandFec = options.inbandFec();
@@ -176,18 +183,20 @@ public final class MlowEncoder implements AudioEncoder {
     /**
      * {@inheritDoc}
      *
-     * @return {@link ChannelLayout#MONO}
+     * @return {@link ChannelLayout#MONO}, or {@link ChannelLayout#STEREO} for two
+     * {@linkplain MlowEncoderOptions#channels() input channels}
      */
     @Override
     public ChannelLayout layout() {
-        return ChannelLayout.MONO;
+        return channels == 2 ? ChannelLayout.STEREO : ChannelLayout.MONO;
     }
 
     /**
      * {@inheritDoc}
      *
-     * @return the number of samples in one frame of the {@linkplain MlowEncoderOptions#frameDurationMillis()
-     * configured duration} at the input rate: 160, 320, 960 or 1920 at 16 kHz, from 80 at 8 kHz to 5760 at 48 kHz
+     * @return the number of samples per channel in one frame of the
+     * {@linkplain MlowEncoderOptions#frameDurationMillis() configured duration} at the input rate: 160, 320, 960 or
+     * 1920 at 16 kHz, from 80 at 8 kHz to 5760 at 48 kHz
      */
     @Override
     public int frameSize() {
@@ -221,8 +230,8 @@ public final class MlowEncoder implements AudioEncoder {
     /**
      * Encodes one frame of 16-bit samples into one packet.
      *
-     * @param pcm the samples
-     * @param offset the index of the first of the frame's {@link #frameSize()} samples
+     * @param pcm the samples, interleaved
+     * @param offset the index of the first of the frame's {@link #frameSize()} samples per channel
      * @param packet receives the packet
      * @param packetOffset the index the packet is written at
      * @param maxPacketBytes the space available at {@code packetOffset}, at least 2, which the packet never exceeds;
@@ -246,8 +255,8 @@ public final class MlowEncoder implements AudioEncoder {
     /**
      * Encodes one frame of float samples, nominally in {@code [-1, 1]}, rounded to 16 bits, into one packet.
      *
-     * @param pcm the samples
-     * @param offset the index of the first of the frame's {@link #frameSize()} samples
+     * @param pcm the samples, interleaved
+     * @param offset the index of the first of the frame's {@link #frameSize()} samples per channel
      * @param packet receives the packet
      * @param packetOffset the index the packet is written at
      * @param maxPacketBytes the space available at {@code packetOffset}, at least 2, which the packet never exceeds;
@@ -274,8 +283,9 @@ public final class MlowEncoder implements AudioEncoder {
      * <p>Samples are clipped to {@code [-1, 1]}, NaN taken as 0, and rounded to 16 bits when their frame is coded. The
      * call codes nothing itself, so settings changed after it still apply to the frames of these samples.
      *
-     * @param input the samples, mono at the {@linkplain #sampleRate() input rate}, of any length; not retained
-     * @throws IllegalArgumentException if the input is not mono at the input rate
+     * @param input the samples, in the encoder's {@linkplain #layout() layout} at the {@linkplain #sampleRate() input
+     * rate}, of any length; not retained
+     * @throws IllegalArgumentException if the input is not in the encoder's layout and at its input rate
      * @throws IllegalStateException if the encoder was finished
      * @throws InterruptedException if the thread is interrupted
      */
@@ -285,19 +295,21 @@ public final class MlowEncoder implements AudioEncoder {
         if (finished) {
             throw new IllegalStateException("the encoder was finished");
         }
-        if (input.sampleRate() != sampleRate || !input.layout().equals(ChannelLayout.MONO)) {
+        if (input.sampleRate() != sampleRate || !input.layout().equals(layout())) {
             throw new IllegalArgumentException("input is " + input.sampleRate() + " Hz " + input.layout()
-                    + ", the encoder takes " + sampleRate + " Hz mono");
+                    + ", the encoder takes " + sampleRate + " Hz " + layout());
         }
         start();
         var frames = input.frames();
-        reserve(frames);
-        var plane = input.plane(0);
-        for (var i = 0; i < frames; i++) {
-            var x = plane[i];
-            fifo[tail + i] = x > 1.0f ? 1.0f : x < -1.0f ? -1.0f : x == x ? x : 0.0f;
+        reserve(frames * channels);
+        for (var c = 0; c < channels; c++) {
+            var plane = input.plane(c);
+            for (var i = 0; i < frames; i++) {
+                var x = plane[i];
+                fifo[tail + i * channels + c] = x > 1.0f ? 1.0f : x < -1.0f ? -1.0f : x == x ? x : 0.0f;
+            }
         }
-        tail += frames;
+        tail += frames * channels;
         inputSamples += frames;
     }
 
@@ -311,11 +323,11 @@ public final class MlowEncoder implements AudioEncoder {
     @Override
     public Packet poll() throws InterruptedException {
         start();
-        if (tail - head < frameSize) {
+        if (tail - head < frameSize * channels) {
             return null;
         }
         var result = coded(encoder.encode(fifo, head, frameSize, packetBuffer, 0, packetBuffer.length));
-        head += frameSize;
+        head += frameSize * channels;
         if (head == tail) {
             head = 0;
             tail = 0;
@@ -343,12 +355,12 @@ public final class MlowEncoder implements AudioEncoder {
         if (inputSamples == 0) {
             return;
         }
-        var pending = tail - head;
+        var pending = (tail - head) / channels;
         var needed = Math.max(inputSamples + delay - codedSamples, pending);
         var padded = (int) ((needed + frameSize - 1) / frameSize * frameSize);
-        reserve(padded - pending);
-        Arrays.fill(fifo, tail, head + padded, 0.0f);
-        tail = head + padded;
+        reserve((padded - pending) * channels);
+        Arrays.fill(fifo, tail, head + padded * channels, 0.0f);
+        tail = head + padded * channels;
     }
 
     /**
@@ -364,12 +376,16 @@ public final class MlowEncoder implements AudioEncoder {
     }
 
     /**
-     * Selects the automatic bitrate, {@code r + 60000 / d} bits per second for input at {@code r} hertz in frames of
-     * {@code d} milliseconds: at 16 kHz from 16500 at 120 ms to 22000 at 10 ms.
+     * Selects the automatic bitrate, {@code c r + 60000 / d} bits per second for {@code c} channels at {@code r} hertz
+     * in frames of {@code d} milliseconds: for mono input at 16 kHz from 16500 at 120 ms to 22000 at 10 ms.
      *
+     * @throws IllegalStateException if the input is stereo at 48 kHz, which takes an explicit bitrate
      * @see MlowEncoderOptions#bitrate()
      */
     public void setAutomaticBitrate() {
+        if (MlowEncoderOptions.automaticBitrateLeavesMlow(sampleRate, channels)) {
+            throw new IllegalStateException("stereo input at 48 kHz takes an explicit bitrate");
+        }
         bitrate = 0;
         encoder.bitrate(PacketEncoder.AUTO);
     }
@@ -560,17 +576,17 @@ public final class MlowEncoder implements AudioEncoder {
     }
 
     /**
-     * Makes this encoder's state a copy of another's, which must take input at the same rate and code frames of the
-     * same duration: the live settings, the coding state, the buffered samples and the timestamps. The next calls on
-     * both produce the same packets. The {@link #options()} are not copied.
+     * Makes this encoder's state a copy of another's, which must take input at the same rate and in the same channels
+     * and code frames of the same duration: the live settings, the coding state, the buffered samples and the
+     * timestamps. The next calls on both produce the same packets. The {@link #options()} are not copied.
      *
      * @param other the encoder to copy
-     * @throws IllegalArgumentException if {@code other} takes input at another rate or codes frames of another
-     * duration
+     * @throws IllegalArgumentException if {@code other} takes input at another rate or in other channels, or codes
+     * frames of another duration
      */
     public void copyFrom(MlowEncoder other) {
-        if (other.sampleRate != sampleRate || other.frameSize != frameSize) {
-            throw new IllegalArgumentException("encoders of different input rates or frame durations");
+        if (other.sampleRate != sampleRate || other.channels != channels || other.frameSize != frameSize) {
+            throw new IllegalArgumentException("encoders of different input rates, channels or frame durations");
         }
         if (other == this) {
             return;
@@ -653,9 +669,9 @@ public final class MlowEncoder implements AudioEncoder {
             throw new IllegalStateException("the encoder was finished");
         }
         if (tail != head) {
-            throw new IllegalStateException((tail - head) + " buffered samples wait to be polled");
+            throw new IllegalStateException((tail - head) / channels + " buffered samples wait to be polled");
         }
-        Objects.checkFromIndexSize(offset, frameSize, pcmLength);
+        Objects.checkFromIndexSize(offset, frameSize * channels, pcmLength);
         Objects.checkFromIndexSize(packetOffset, maxPacketBytes, packet.length);
     }
 

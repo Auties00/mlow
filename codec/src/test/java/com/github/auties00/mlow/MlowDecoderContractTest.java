@@ -58,26 +58,39 @@ class MlowDecoderContractTest {
                 run("fec-swb48k", 48000, "fec 7 3", 1),
                 run("switch-celt-spike", 16000, "every 7 3", 1),
                 run("redundancy-celt-spike", 48000, "every 7 3", 0),
-                run("switch-swb48k", 48000, "every 7 3", 1));
+                run("switch-swb48k", 48000, "every 7 3", 1),
+                run("stereo-wb16k", 16000, "fec 7 3", 3),
+                run("stereo-pf-m7", 48000, "every 6 2", 7, 1),
+                run("stereo-switch-celt", 48000, "every 7 3", 3),
+                run("stereo-pf-m7", 48000, "every 6 2", 7));
     }
 
     private static Run run(String recipe, int rate, String pass, int postfilter) throws Exception {
+        return run(recipe, rate, pass, postfilter, FixtureStream.load(recipe).decoderChannels());
+    }
+
+    /** A run with the given output channels: the losses of the pass, the samples of the decoder's own output. */
+    private static Run run(String recipe, int rate, String pass, int postfilter, int outputChannels)
+            throws Exception {
         var stream = FixtureStream.load(recipe);
         var outputs = stream.passes().get(rate + " " + pass);
         assertNotNull(outputs, recipe + ": no pass " + rate + " " + pass);
+        var channels = stream.decoderChannels();
         var steps = new ArrayList<Step>();
         for (var p = 0; p < stream.packets().size(); p++) {
             var output = outputs.outputs().get(p);
             if (!output.lost()) {
                 steps.add(new Step(Step.DECODE, stream.packets().get(p), 0));
             } else if (output.recovered()) {
-                steps.add(new Step(Step.RECOVER, stream.packets().get(p + 1), output.pcm().length));
+                steps.add(new Step(Step.RECOVER, stream.packets().get(p + 1), output.pcm().length / channels));
             } else {
-                steps.add(new Step(Step.CONCEAL, null, output.pcm().length));
+                steps.add(new Step(Step.CONCEAL, null, output.pcm().length / channels));
             }
         }
-        var options = MlowDecoderOptions.builder().sampleRate(rate).postfilterMode(postfilter).build();
-        return new Run(recipe + " " + rate + " " + pass, options, steps);
+        var options = MlowDecoderOptions.builder().sampleRate(rate).channels(outputChannels).postfilterMode(postfilter)
+                .neuralBitrate(postfilter == 7 ? 13250 : 15000).neuralMargin(postfilter == 7 ? 1000 : 2000).build();
+        return new Run(recipe + " " + rate + " " + pass + (outputChannels != channels ? " mono" : ""), options,
+                steps);
     }
 
     /** Makes one call; returns its samples. */
@@ -87,12 +100,12 @@ class MlowDecoderContractTest {
             case Step.RECOVER -> decoder.recover(step.packet(), 0, step.packet().length, pcm, 0, step.span());
             default -> decoder.conceal(pcm, 0, step.span());
         };
-        return Arrays.copyOf(pcm, n);
+        return Arrays.copyOf(pcm, n * decoder.options().channels());
     }
 
     /** Plays steps {@code from} to {@code to} (excluded); returns the samples of each call. */
     private static List<short[]> play(MlowDecoder decoder, Run run, int from, int to) throws Exception {
-        var pcm = new short[5760];
+        var pcm = new short[2 * 5760];
         var out = new ArrayList<short[]>();
         for (var i = from; i < to; i++) {
             out.add(call(decoder, run.steps().get(i), pcm));
@@ -180,11 +193,12 @@ class MlowDecoderContractTest {
                 "Highpass.newOutput", "Highpass.oldOutput",
                 "MlowDecoder.buffer", "MlowDecoder.samples",
                 "PacketDecoder.bandwidthSaved", "PacketDecoder.celtCheckpoint", "PacketDecoder.ec",
-                "PacketDecoder.frameSizeSaved", "PacketDecoder.mlowCheckpoint", "PacketDecoder.mlowPcm",
-                "PacketDecoder.modeSaved", "PacketDecoder.offsets", "PacketDecoder.params", "PacketDecoder.pcm",
-                "PacketDecoder.prevModeSaved", "PacketDecoder.prevRedundancySaved", "PacketDecoder.redundant",
-                "PacketDecoder.sizes", "PacketDecoder.softclipSaved", "PacketDecoder.streamChannelsSaved",
-                "PacketDecoder.toc", "PacketDecoder.transition",
+                "PacketDecoder.firstPcm", "PacketDecoder.frameSizeSaved", "PacketDecoder.mlowCheckpoint",
+                "PacketDecoder.mlowPcm", "PacketDecoder.modeSaved", "PacketDecoder.offsets", "PacketDecoder.params",
+                "PacketDecoder.pcm", "PacketDecoder.prevModeSaved", "PacketDecoder.prevRedundancySaved",
+                "PacketDecoder.redundant", "PacketDecoder.secondCheckpoint", "PacketDecoder.secondParams",
+                "PacketDecoder.secondPcm", "PacketDecoder.sizes", "PacketDecoder.softclipSaved",
+                "PacketDecoder.streamChannelsSaved", "PacketDecoder.toc", "PacketDecoder.transition",
                 "Pffft.work1", "Pffft.work2",
                 "ResamplerState.scratchDownFir", "ResamplerState.scratchIirFir",
                 "Upsampler.buffer", "Upsampler.output");
@@ -290,7 +304,7 @@ class MlowDecoderContractTest {
             var block = decoder.poll();
             assertNotNull(block);
             var reference = new MlowDecoder(run.options());
-            var pcm = new short[5760];
+            var pcm = new short[2 * 5760];
             var n = reference.decode(packet, 0, packet.length, pcm, 0);
             assertEquals(n, block.frames());
             for (var i = 0; i < n; i++) {
@@ -325,7 +339,7 @@ class MlowDecoderContractTest {
             var run = runs().findFirst().orElseThrow();
             var reference = new MlowDecoder(run.options());
             var decoder = new MlowDecoder(run.options());
-            var pcm = new short[5760];
+            var pcm = new short[2 * 5760];
             for (var step : run.steps().subList(0, 20)) {
                 if (step.kind() != Step.DECODE) {
                     continue;
@@ -350,7 +364,7 @@ class MlowDecoderContractTest {
 
         private static List<short[]> timed(Run run, TimedInterrupts calls) throws Exception {
             var decoder = new MlowDecoder(run.options());
-            var pcm = new short[5760];
+            var pcm = new short[2 * 5760];
             var out = new ArrayList<short[]>();
             for (var step : run.steps()) {
                 out.add(calls.call(() -> call(decoder, step, pcm)));

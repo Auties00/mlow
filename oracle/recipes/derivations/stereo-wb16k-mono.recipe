@@ -1,0 +1,15 @@
+# Stereo MLow at 16 kHz in 60 ms frames, decoded by mono decoders: speech on the left, other speech with pauses on the
+# right, two coded channels forced (4022 = 2), DTX, in-band FEC at 20 % expected loss, the bitrate moved across the
+# switches between one and two coded channels; decoded at 16 and 8 kHz to mono (the two channels averaged), plain,
+# concealed and recovered
+signal = speech seed=33 seconds=8
+signal.right = mixed seed=34 seconds=8
+encoder.frame_ms = 60
+encoder.ctl = 4024=3001 4022=2 4050=1 4076=1 4012=1 4014=20 4010=5 4002=28000 4016=1
+encoder.schedule = 30:4002=12000 50:4002=25000 70:4002=17000 90:4012=0 100:4002=36000
+decoder.rate = 16000
+decoder.rate = 8000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 5 2
+decode = fec 5 2

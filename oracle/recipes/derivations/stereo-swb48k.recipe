@@ -1,0 +1,16 @@
+# Stereo MLow in the 32 kHz layout: 48 kHz stereo input, 20 ms, two coded channels forced (4022 = 2), in-band FEC at
+# 10 % expected loss, complexity 9 (the tonality analysis of both channels), the bitrate moved across the switches
+# between one and two coded channels; decoded by stereo decoders at 48 and 24 kHz, plain, concealed and recovered
+signal = speech seed=35 seconds=5
+signal.right = speech seed=36 seconds=5
+encoder.rate = 48000
+encoder.frame_ms = 20
+encoder.ctl = 4024=3001 4022=2 4050=1 4076=1 4012=1 4014=10 4010=9 4002=36000 4016=0
+encoder.schedule = 50:4002=13000 80:4002=26000 120:4002=16000 150:4002=48000 200:4010=7
+decoder.rate = 48000
+decoder.rate = 24000
+decoder.channels = 2
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3
+decode = fec 7 3

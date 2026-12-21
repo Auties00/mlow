@@ -142,21 +142,6 @@ final class FrameEncoder {
     int lastFecBytes;
     int lastMainBytes;
 
-    // The comfort-noise store, kept with the DTX state (from +100812 + 20).
-
-    /** The slot of the last comfort-noise update, or -1 (DTX state +20). */
-    int sidSlot;
-    /** The slot the last store went to, 0 to 2 (DTX state +24). */
-    int storeSlot;
-    /** The energy of each stored frame (DTX state +28). */
-    final float[] storeEnergy = new float[3];
-    /** The low-bitrate flag each frame was stored with (DTX state +40). */
-    final int[] storeLowBitrate = new int[3];
-    /** The stored frames (DTX state +52). */
-    final ParameterRecord[] storeRecords = new ParameterRecord[3];
-    /** The stored high-band indices, two per slot (DTX state +4300). */
-    final int[] storeHighband = new int[6];
-
     // Values of the packet being coded.
 
     /** The complexity's parameter block (local +13004): six words. */
@@ -226,9 +211,6 @@ final class FrameEncoder {
         for (var i = 0; i < MAX_FRAMES; i++) {
             fecRecords[i] = new ParameterRecord();
         }
-        for (var i = 0; i < 3; i++) {
-            storeRecords[i] = new ParameterRecord();
-        }
         reset();
     }
 
@@ -272,14 +254,6 @@ final class FrameEncoder {
         lastVoiced = 0;
         lastFecBytes = 0;
         lastMainBytes = 0;
-        sidSlot = 0;
-        storeSlot = 0;
-        Arrays.fill(storeEnergy, Float.MAX_VALUE);
-        Arrays.fill(storeLowBitrate, 0);
-        for (var r : storeRecords) {
-            r.clear();
-        }
-        Arrays.fill(storeHighband, 0);
         subframes.reset();
     }
 
@@ -326,14 +300,6 @@ final class FrameEncoder {
         lastVoiced = o.lastVoiced;
         lastFecBytes = o.lastFecBytes;
         lastMainBytes = o.lastMainBytes;
-        sidSlot = o.sidSlot;
-        storeSlot = o.storeSlot;
-        System.arraycopy(o.storeEnergy, 0, storeEnergy, 0, 3);
-        System.arraycopy(o.storeLowBitrate, 0, storeLowBitrate, 0, 3);
-        for (var i = 0; i < 3; i++) {
-            storeRecords[i].copyFrom(o.storeRecords[i]);
-        }
-        System.arraycopy(o.storeHighband, 0, storeHighband, 0, 6);
         subframes.copyFrom(o.subframes);
     }
 
@@ -515,13 +481,14 @@ final class FrameEncoder {
             pitch.previousLag = -1;
         }
         if (Integer.compareUnsigned(vad.chunkState[f], 1) <= 0 && voiced[f] == 0 && f == 0) {
-            var slot = (storeSlot + 1) % 3;
-            storeSlot = slot;
-            storeLowBitrate[slot] = lowBitrate;
-            storeEnergy[slot] = energy;
-            storeRecords[slot].copyFrom(record);
-            storeHighband[2 * slot] = highband[0];
-            storeHighband[2 * slot + 1] = highband[1];
+            // The comfort-noise store is the encoder's, not the channel's: two coded channels fill it in turn.
+            var slot = (vad.storeSlot + 1) % 3;
+            vad.storeSlot = slot;
+            vad.storeLowBitrate[slot] = lowBitrate;
+            vad.storeEnergy[slot] = energy;
+            vad.storeRecords[slot].copyFrom(record);
+            vad.storeHighband[2 * slot] = highband[0];
+            vad.storeHighband[2 * slot + 1] = highband[1];
         }
         var coded = false;
         if (encodeParameters && !vad.dtx && ec != null) {
@@ -553,22 +520,22 @@ final class FrameEncoder {
             var best = Float.MAX_VALUE;
             var slot = -1;
             for (var k = 0; k < 3; k++) {
-                if (best > storeEnergy[k]) {
-                    var same = storeLowBitrate[k] == lowBitrate;
+                if (best > vad.storeEnergy[k]) {
+                    var same = vad.storeLowBitrate[k] == lowBitrate;
                     slot = same ? k : slot;
-                    best = same ? storeEnergy[k] : best;
+                    best = same ? vad.storeEnergy[k] : best;
                 }
             }
-            sidSlot = slot;
+            vad.sidSlot = slot;
             // No slot matches only when the store's energies are not finite: a DTX packet has no speech, so its first
             // frame (not voiced, its chunk inactive) was stored just above with this packet's low-bitrate flag and a
             // finite energy of 16-bit input. The module would then read the memory before the slots, which is zero
             // in a mono encoder: an empty record.
-            var r = slot >= 0 ? storeRecords[slot] : EMPTY;
+            var r = slot >= 0 ? vad.storeRecords[slot] : EMPTY;
             parameters.encode(ec, r, n, subs, 0, false, lowBitrate == 1, false, previousVoiced != 0, true);
             if (c.internalRate > 16000) {
-                parameters.encodeHighband(ec, slot >= 0 ? storeHighband[2 * slot] : 0,
-                        slot >= 0 ? storeHighband[2 * slot + 1] : 0, n, 0, false, lowBitrate == 1);
+                parameters.encodeHighband(ec, slot >= 0 ? vad.storeHighband[2 * slot] : 0,
+                        slot >= 0 ? vad.storeHighband[2 * slot + 1] : 0, n, 0, false, lowBitrate == 1);
             }
             coded = ec != null;
         } else {

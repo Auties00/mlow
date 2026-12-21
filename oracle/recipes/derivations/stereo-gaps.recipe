@@ -1,0 +1,17 @@
+# Concealment into stereo output: stereo MLow at 16 kHz in 10 ms frames, two coded channels forced (4022 = 2), DTX and
+# in-band FEC at 10 % expected loss, the bitrate moved across the switches between one and two coded channels;
+# decoded by stereo decoders at 16 and 48 kHz, plain, with losses of whole packets (10 ms, which the Opus layer asks
+# of stereo MLow as 20 ms), with lost spans of 2.5 to 25 ms, and recovered
+signal = speech seed=43 seconds=3
+signal.right = speech seed=44 seconds=3
+encoder.frame_ms = 10
+encoder.ctl = 4024=3001 4022=2 4050=1 4076=1 4012=1 4014=10 4010=5 4002=30000 4016=1
+encoder.schedule = 120:4002=12000 200:4002=26000
+decoder.rate = 16000
+decoder.rate = 48000
+decoder.channels = 2
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3
+decode = gaps 7 3 2.5,5,7.5,10,15,20,25
+decode = fec 7 3

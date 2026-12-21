@@ -25,6 +25,16 @@ public final class SubframeState {
     public final SearchSetup setup = new SearchSetup();
     /** The noise-feedback filter's output of the last subframe, 160 samples after 16 of memory. */
     public final float[] error = new float[16 + PulseSearch.MAX_LENGTH];
+    /**
+     * The state whose noise-feedback buffer this one uses once {@link #borrowed}: the first coded channel's, for the
+     * second's; {@code null} for the first channel's.
+     */
+    private final SubframeState lender;
+    /**
+     * Whether the noise feedback uses the {@link #lender}'s buffer: the module keeps a pointer to the buffer in the
+     * state, so a second channel's state copied from the first's points to the first's buffer until a reset.
+     */
+    boolean borrowed;
     /** The noise-feedback filter's memory between subframes, 16 samples. */
     public final float[] errorMemory = new float[16];
     /**
@@ -64,8 +74,33 @@ public final class SubframeState {
      * @param zobrist the hash of each pulse position, 160 values (see {@link #zobrist})
      */
     public SubframeState(long[] zobrist) {
+        this(zobrist, null);
+    }
+
+    /**
+     * Creates the state as the module initializes it, able to borrow another state's noise-feedback buffer.
+     *
+     * @param zobrist the hash of each pulse position, 160 values (see {@link #zobrist})
+     * @param lender the state whose buffer it borrows after a copy ({@link #borrowed}), or {@code null}
+     */
+    public SubframeState(long[] zobrist, SubframeState lender) {
+        this.lender = lender;
         System.arraycopy(zobrist, 0, this.zobrist, 0, PulseSearch.MAX_LENGTH);
         reset();
+    }
+
+    /**
+     * {@return the noise-feedback buffer in use: this state's {@link #error}, or its lender's once borrowed}
+     */
+    public float[] feedback() {
+        return borrowed && lender != null ? lender.error : error;
+    }
+
+    /**
+     * Makes the noise feedback use the lender's buffer, as a copy of the lender's state in the module does.
+     */
+    void borrow() {
+        borrowed = lender != null;
     }
 
     /**
@@ -78,6 +113,7 @@ public final class SubframeState {
         s.order = 0;
         s.subframeUnits = 0;
         s.init(160, 1, 32, 0, 1);
+        borrowed = false;
         Arrays.fill(error, 0.0f);
         Arrays.fill(errorMemory, 0.0f);
         Arrays.fill(history, 0.0f);
@@ -94,7 +130,7 @@ public final class SubframeState {
     }
 
     /**
-     * Copies the state of another instance.
+     * Copies the state of another instance, whether it borrows its lender's noise-feedback buffer included.
      *
      * @param o the instance to copy
      */
@@ -112,6 +148,7 @@ public final class SubframeState {
         s.layoutValue = t.layoutValue;
         s.kernel = t.kernel;
         System.arraycopy(o.error, 0, error, 0, error.length);
+        borrowed = o.borrowed;
         System.arraycopy(o.errorMemory, 0, errorMemory, 0, errorMemory.length);
         System.arraycopy(o.zobrist, 0, zobrist, 0, zobrist.length);
         System.arraycopy(o.history, 0, history, 0, history.length);

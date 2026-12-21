@@ -40,6 +40,8 @@ import java.util.TreeMap;
  *                                    (the same requests after init), fed the same signal generated at that rate
  *                                    from the same time on; the decoders see one stream
  * decoder.rate = 16000               the decoder's output rate; repeat for several decoders
+ * decoder.channels = 2               the decoders' output channels, 1 (the default) or 2; a pass then records the
+ *                                    samples interleaved, left first
  * decoder.ctl = 4050=1               opus_decoder_ctl requests after opus_decoder_create
  * decoder.packet = 12 9a02c1...      the bytes, in hex, the decoders get as the packet of the given index in place
  *                                    of the encoder's (after any append); repeat for several packets
@@ -71,6 +73,7 @@ import java.util.TreeMap;
  * @param encoderAppend the bytes appended to given packets (negative: dropped from their end), by packet index
  * @param decoderPackets the bytes the decoders get in place of given packets, by packet index
  * @param decoderRates the output rates of the decoders to run
+ * @param decoderChannels the output channels of every decoder, 1 or 2
  * @param decoderCtl the decoder requests after create
  * @param passes the decode passes
  * @param probes the stage probes
@@ -81,7 +84,7 @@ import java.util.TreeMap;
 public record Recipe(String name, String text, String kind, String signal, String rightSignal, int encoderRate,
                      int frameTenths, List<int[]> encoderCtl, SortedMap<Integer, List<int[]>> schedule,
                      SortedMap<Integer, Integer> encoderSwitch, SortedMap<Integer, Integer> encoderAppend,
-                     SortedMap<Integer, byte[]> decoderPackets, List<Integer> decoderRates,
+                     SortedMap<Integer, byte[]> decoderPackets, List<Integer> decoderRates, int decoderChannels,
                      List<int[]> decoderCtl, List<Pass> passes, List<Probe> probes, int probeLimit,
                      List<String> probeSections, int maxBytes) {
     /**
@@ -154,7 +157,7 @@ public record Recipe(String name, String text, String kind, String signal, Strin
     }
 
     private static final List<String> SINGLE_KEYS = List.of("kind", "signal", "signal.right", "encoder.rate",
-            "encoder.frame_ms", "encoder.max_bytes", "probe.limit", "probe.sections");
+            "encoder.frame_ms", "encoder.max_bytes", "probe.limit", "probe.sections", "decoder.channels");
     /** The frame durations {@code opus_encode} takes, in tenths of a millisecond. */
     private static final List<Integer> FRAME_TENTHS = List.of(25, 50, 100, 200, 400, 600, 800, 1000, 1200);
     private static final List<String> SECTIONS = List.of("encode", "first-decode", "all-decodes");
@@ -323,10 +326,14 @@ public record Recipe(String name, String text, String kind, String signal, Strin
             throw new IOException(name + ": encoder.frame_ms " + single.get("encoder.frame_ms")
                     + " is not a duration opus_encode takes");
         }
+        int decoderChannels = Integer.parseInt(single.getOrDefault("decoder.channels", "1"));
+        if (decoderChannels != 1 && decoderChannels != 2) {
+            throw new IOException(name + ": decoder.channels " + decoderChannels + " is not 1 or 2");
+        }
         return new Recipe(name, text, kind, single.getOrDefault("signal", ""),
                 single.getOrDefault("signal.right", ""),
                 Integer.parseInt(single.getOrDefault("encoder.rate", "16000")), frameTenths, encoderCtl, schedule,
-                encoderSwitch, encoderAppend, decoderPackets, decoderRates,
+                encoderSwitch, encoderAppend, decoderPackets, decoderRates, decoderChannels,
                 decoderCtl, passes, probes, Integer.parseInt(single.getOrDefault("probe.limit", "400")),
                 sections, Integer.parseInt(single.getOrDefault("encoder.max_bytes", "4000")));
     }

@@ -28,11 +28,12 @@ import java.util.concurrent.TimeUnit;
 public class MlowEncodeBenchmark {
     /**
      * The encoder's settings: frame duration in ms, complexity, bitrate (0 automatic), DTX, in-band FEC with its loss
-     * in percent (0 off), fixed FEC bitrate, and optionally the input rate (16000 by default; the input is the 16 kHz
-     * fixture's samples taken at that rate).
+     * in percent (0 off), fixed FEC bitrate, and optionally the input rate (16000 by default) and channels (1 by
+     * default); the input is the 16 kHz fixture's samples taken at that rate, interleaved for two channels.
      */
     @Param({"60:1:0:0:0:0", "60:9:16000:1:0:0", "20:5:16000:0:10:0", "10:10:24000:1:5:6000", "120:3:8000:1:0:0",
-            "60:0:6000:0:20:0", "20:9:16000:1:10:0:48000", "60:1:0:0:0:0:8000"})
+            "60:0:6000:0:20:0", "20:9:16000:1:10:0:48000", "60:1:0:0:0:0:8000", "20:9:32000:1:10:0:16000:2",
+            "20:5:20000:0:0:0:48000:2"})
     public String config;
 
     private short[] input;
@@ -53,6 +54,7 @@ public class MlowEncodeBenchmark {
         }
         var builder = MlowEncoderOptions.builder().frameDurationMillis(Integer.parseInt(f[0]))
                 .sampleRate(f.length > 6 ? Integer.parseInt(f[6]) : 16000)
+                .channels(f.length > 7 ? Integer.parseInt(f[7]) : 1)
                 .complexity(Integer.parseInt(f[1])).dtx(f[3].equals("1"));
         bitrate = Integer.parseInt(f[2]);
         if (bitrate != 0) {
@@ -64,7 +66,8 @@ public class MlowEncodeBenchmark {
         }
         encoder = new MlowEncoder(builder.build());
         packet = new byte[MlowEncoder.maxPacketBytes()];
-        frame = encoder.frameSize();
+        // interleaved samples per frame
+        frame = encoder.frameSize() * encoder.options().channels();
     }
 
     /**

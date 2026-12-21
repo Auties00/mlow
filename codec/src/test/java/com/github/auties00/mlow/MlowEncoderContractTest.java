@@ -67,12 +67,14 @@ class MlowEncoderContractTest {
                 run("wb16k-speech-cx1", MlowEncoderOptions.builder().frameDurationMillis(120).complexity(4).build()),
                 run("f10-wb-speech", MlowEncoderOptions.builder().frameDurationMillis(10).complexity(7).build()),
                 run("swb48k-speech-dtx", MlowEncoderOptions.builder().sampleRate(48000).complexity(9).dtx(true)
-                        .bitrate(16000).build()));
+                        .bitrate(16000).build()),
+                run("stereo-wb16k", MlowEncoderOptions.builder().channels(2).frameDurationMillis(20).complexity(9)
+                        .dtx(true).inbandFec(true).packetLossPercent(10).bitrate(32000).build()));
     }
 
     private static Run run(String recipe, MlowEncoderOptions options) throws Exception {
         var input = FixtureStream.load(recipe).input();
-        var frame = options.sampleRate() / 1000 * options.frameDurationMillis();
+        var frame = options.sampleRate() / 1000 * options.frameDurationMillis() * options.channels();
         return new Run(recipe + " " + options.frameDurationMillis() + " ms", options, input, input.length / frame);
     }
 
@@ -85,7 +87,7 @@ class MlowEncoderContractTest {
     /** Codes packets {@code from} to {@code to} (excluded) with the run's schedule. */
     private static List<String> code(MlowEncoder encoder, Run run, int from, int to) throws Exception {
         var out = new byte[MlowEncoder.maxPacketBytes()];
-        var frame = encoder.frameSize();
+        var frame = encoder.frameSize() * encoder.options().channels();
         var packets = new ArrayList<String>();
         for (var p = from; p < to; p++) {
             run.schedule(encoder, p);
@@ -111,7 +113,8 @@ class MlowEncoderContractTest {
     /** An encoder of the run's frame duration that coded other input with other settings. */
     private static MlowEncoder dirty(Run run) throws Exception {
         var encoder = new MlowEncoder(dirtyOptions(run));
-        var noise = new short[encoder.frameSize() * 7];
+        var frame = encoder.frameSize() * encoder.options().channels();
+        var noise = new short[frame * 7];
         var seed = 12345L;
         for (var i = 0; i < noise.length; i++) {
             seed = seed * 6364136223846793005L + 1442695040888963407L;
@@ -120,7 +123,7 @@ class MlowEncoderContractTest {
         var out = new byte[MlowEncoder.maxPacketBytes()];
         for (var p = 0; p < 7; p++) {
             encoder.setVadThreshold(p * 3);
-            encoder.encode(noise, p * encoder.frameSize(), out, 0, out.length);
+            encoder.encode(noise, p * frame, out, 0, out.length);
         }
         dirtySettings(encoder);
         return encoder;
@@ -147,7 +150,7 @@ class MlowEncoderContractTest {
          * them before writing them.
          */
         static final Set<String> SCRATCH = Set.of(
-                "ChannelEncoder.vadInput",
+                "ChannelEncoder.mixed", "ChannelEncoder.vadInput",
                 "Excitation.correlation", "Excitation.magnitude", "Excitation.noise", "Excitation.noise2",
                 "Excitation.projection", "Excitation.scratch", "Excitation.shaped", "Excitation.taps",
                 "Excitation.transformed", "Excitation.weights",
@@ -241,17 +244,21 @@ class MlowEncoderContractTest {
         @DisplayName("buffered samples travel with a copy into an encoder that holds others")
         void buffered(Run run) throws Exception {
             var frame = run.options().sampleRate() / 1000 * run.options().frameDurationMillis();
+            var channels = run.options().channels();
+            var layout = channels == 2 ? ChannelLayout.STEREO : ChannelLayout.MONO;
             var original = new MlowEncoder(run.options());
             code(original, run, 0, 3);
             // a frame and a half of the next input, through the pull path
-            var block = new AudioBuffer(ChannelLayout.MONO, run.options().sampleRate(), 3 * frame / 2);
-            for (var i = 0; i < 3 * frame / 2; i++) {
-                block.plane(0)[i] = run.input()[3 * frame + i] * 0x1p-15f;
+            var block = new AudioBuffer(layout, run.options().sampleRate(), 3 * frame / 2);
+            for (var c = 0; c < channels; c++) {
+                for (var i = 0; i < 3 * frame / 2; i++) {
+                    block.plane(c)[i] = run.input()[(3 * frame + i) * channels + c] * 0x1p-15f;
+                }
             }
             block.setFrames(3 * frame / 2);
             original.encode(block);
             var copy = dirty(run);
-            var held = new AudioBuffer(ChannelLayout.MONO, run.options().sampleRate(), frame / 3);
+            var held = new AudioBuffer(layout, run.options().sampleRate(), frame / 3);
             held.setFrames(frame / 3);
             copy.encode(held);
             copy.copyFrom(original);
@@ -335,7 +342,7 @@ class MlowEncoderContractTest {
                     .inbandFec(false).build());
             var out = new byte[MlowEncoder.maxPacketBytes()];
             var x = new byte[MlowEncoder.maxPacketBytes()];
-            var frame = encoder.frameSize();
+            var frame = encoder.frameSize() * encoder.options().channels();
             for (var p = 0; p < run.packets(); p++) {
                 var r = encoder.encode(run.input(), p * frame, out, 0, out.length);
                 var s = fresh.encode(run.input(), p * frame, x, 0, x.length);
@@ -373,7 +380,7 @@ class MlowEncoderContractTest {
         private static List<String> timed(Run run, TimedInterrupts calls) throws Exception {
             var encoder = new MlowEncoder(run.options());
             var out = new byte[MlowEncoder.maxPacketBytes()];
-            var frame = encoder.frameSize();
+            var frame = encoder.frameSize() * encoder.options().channels();
             var packets = new ArrayList<String>();
             for (var p = 0; p < run.packets(); p++) {
                 run.schedule(encoder, p);

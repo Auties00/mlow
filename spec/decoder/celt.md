@@ -55,7 +55,9 @@ with a redundancy frame into CELT):
     celtToMlow`.
 
 **Cross-fade.** From signal `a` to signal `b` over 2.5 ms: `y[i] = (w * b[i]) + ((1 - w) * a[i])` with
-`w = W[i * 48000 / fo]^2`, `W` the CELT mode's window (its 120-sample overlap at 48 kHz).
+`w = W[i * 48000 / fo]^2`, `W` the CELT mode's window (its 120-sample overlap at 48 kHz), on every output channel
+with the same `w`. Every buffer of the packet layer (the frame, the transition signal, the redundancy frame) holds
+the output channels interleaved, and its offsets and lengths are counted in samples per channel.
 
 **Lost spans** follow `frame.md`, with CELT concealing 5 ms for requests between 5 and 10 ms.
 
@@ -66,8 +68,11 @@ a malformed one fails the call.
 
 ## The CELT decoder
 
-The CELT decoder is libopus 1.4's float decoder (`celt_decode_with_ec`), mono or stereo, at the decoder's output
-rate, with these specifics (they also distinguish it from later libopus releases):
+The CELT decoder is libopus 1.4's float decoder (`celt_decode_with_ec`) with the decoder's output channels, at its
+output rate: a frame's coded channels (TOC bit 1; an MLow frame's TOC bit 0 for its redundancy frame) are set before
+each frame, a mono frame giving the same samples on both sides of a stereo output and a stereo frame mixed down for a
+mono one as libopus does (phase inversion on for stereo output). These are its specifics (they also distinguish it
+from later libopus releases):
 
 - **Concealment** (`celt_decode_lost`) follows the loss duration counted in short blocks. Noise at the decaying band
   energies (lowered by 1.5 on the first lost frame and 0.5 after, in CELT's base-2 log-energy units, floored at the

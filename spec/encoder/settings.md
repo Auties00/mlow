@@ -9,14 +9,14 @@ those of a new encoder or decoder of the reference codec; "WhatsApp" names what 
 
 | Request | Range | Default | WhatsApp | Wire name | Effect |
 |---|---|---|---|---|---|
-| 4002 bitrate | 500 and up (lower values become 500), or automatic | automatic, `Fs + 60 Fs / n` | at creation (only when automatic bitrate is off and the rate is at most 51000) and later | `encode.bitrate` | the target bitrate (`opus-layer.md`), split by `rate.md` |
+| 4002 bitrate | 500 and up (lower values become 500), or automatic | automatic, `C Fs + 60 Fs / n` | at creation (only when automatic bitrate is off and the rate is at most 51000) and later | `encode.bitrate` | the target bitrate (`opus-layer.md`), split by `rate.md` |
 | 4004, 4008 bandwidth, maximum bandwidth | Opus bandwidths | full | | | the maximum internal rate (8000, 16000, 32000 or 48000); above 16000 the 32 kHz layouts are allowed |
 | 4006 VBR | 0, 1 | 1 | 0 when the configuration asks for CBR | | CBR pads every packet; not supported by the reference implementation |
 | 4010 complexity | 0 to 10 | 9 | from `encoder_complexity`, wrapper default 1 | `encode.complexity` | the complexity levels below; 7 and up runs the tonality analysis |
 | 4012 in-band FEC | 0 to 2 in the reference codec (nonzero: on); off and on (0 and 1) in the reference implementation, and no fixture uses 2 | 0 | at creation and later | `encode.fec` | in-band redundancy (`rate.md`, `frame.md`) |
 | 4014 packet loss | 0 to 100 percent | 0 | from the call's loss estimate | none (not a server parameter) | the FEC share; with 0, in-band FEC codes nothing |
 | 4016 DTX | 0, 1 | 0 | at creation and later | `rc.dtx` | DTX packets and comfort-noise updates (`vad.md`) |
-| 4022 force channels | auto (-1000), 1, 2 | auto | 1 | | the coded channel count of a stereo input; with mono input, none |
+| 4022 force channels | auto (-1000), 1, 2 | auto | the call's channel count | | the coded channels of a stereo input (`opus-layer.md`); with mono input, none. The reference implementation sends the input's channel count |
 | 4024 signal | auto, voice, music | auto | 3001 (voice) | | voice keeps the packet layer in MLow (`opus-layer.md`) |
 | 4028 reset | | | | | returns the encoder to its initial state, keeping its settings |
 | 4031 final range (get) | | | | | the range coder's final state after the last packet |

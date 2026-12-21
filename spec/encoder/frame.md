@@ -7,17 +7,20 @@ packet's redundancy, then analyses, quantizes and codes each frame.
 
 ## The MLow encoder (one packet)
 
-Inputs: the packet's 16-bit samples at the input rate `Fs`, the encoder control (`opus-layer.md`), the tonality
-analysis's activity verdict, and the range encoder. Outputs: the TOC byte and the payload length.
+Inputs: the packet's 16-bit samples at the input rate `Fs`, one or two channels interleaved, the encoder control
+(`opus-layer.md`), the tonality analysis's activity verdict, and the range encoder. Outputs: the TOC byte and the
+payload length.
 
-State: the maximum internal rate `Rmax` (initially 48000), the voice detector (`vad.md`), the voice detector's
-resampler (cleared), and the frame encoder.
+State: the maximum internal rate `Rmax` (initially 48000), the voice detector (`vad.md`) with the DTX state and the
+comfort-noise store, the voice detector's resampler (cleared), the frame encoder of each coded channel, the coded
+channels of the last packet (initially 0), and the narrowing flag (initially off). Two input channels are coded as
+one or two channels (below, "Two input channels"); this section describes one.
 
 1. **Internal rate**: `f_int = 32000` when `min(Rmax, Fs) > 16000`, else 16000. 24 kHz input is therefore coded in a
    32 kHz layout.
-2. **Checks**: the duration `D` must be 10, 20, 60 or 120 ms (else error -103); the input must have one channel and
-   one coded channel (the reference implementation refuses two with -111); the sample count must be
-   `D * Fs / 1000` (else -101).
+2. **Checks**: the duration `D` must be 10, 20, 60 or 120 ms (else error -103); the input must have one or two
+   channels and at most as many coded channels (else -111); the sample count per channel must be `D * Fs / 1000`
+   (else -101).
 3. **Voice detector** (`vad.md`) on `C` chunks: 1 for 10 and 20 ms packets, 3 for 60 ms, 6 for 120 ms; a chunk is
    `n / C` input samples. With `Fs <= 16000` the detector runs on the input samples at `Fs`. Above 16 kHz each chunk
    is first resampled to 16 kHz by SILK's resampler (`../math.md`), initialized from `Fs` to 16000 whenever its rate
@@ -32,6 +35,45 @@ resampler (cleared), and the frame encoder.
    rate, the duration and the redundancy flag.
 8. **Rate limit**: `Rmax` becomes the control's maximum internal rate (set by requests 4004 and 4008, initially the
    input rate), unless the packet had an active chunk and request 4076 is set, in which case `Rmax` keeps its value.
+
+## Two input channels
+
+With two input channels `l` and `r` and two coded channels asked (the control's, `opus-layer.md`), the MLow encoder
+first decides the packet's coded channels from the control's bitrate `R` and the last packet's coded channels `k`:
+
+- `R <= 17999`: one channel when `k = 1`, when `R < 14001`, or when the narrowing flag is on; otherwise two, the
+  packet narrowing.
+- `R > 17999`: two when `k != 1`; with `k = 1`, two above 22000, the packet widening, and one up to 22000.
+
+A packet of one coded channel codes the mix `m[n] = (l[n] + r[n] + 1) / 2` (the quotient truncated toward zero) as
+the mono input of the section above, with the first channel's frame encoder.
+
+A packet of two coded channels:
+
+1. **Copy.** When `k = 1`, the second channel's encoder becomes a byte copy of the first's whole state, before the
+   packet is coded. The copy includes the subframe encoder's pointer to its noise-feedback output (`excitation.md`):
+   from then on, until the encoder is reset, the second channel's subframe encoder reads and writes the first
+   channel's noise-feedback buffer, and the first channel's sees the second's writes. (Its own memory of the last 16
+   samples, which the filter's memory comes from, stays its own.)
+2. **Voice detector** on the mix `m` (as step 3 above). The DTX state is then cleared and the hangover restarts at
+   the full hangover setting: a packet of two coded channels is never DTX.
+3. **Rate**: the control's bitrate becomes `R / 2` (integer division); the rate split (`rate.md`) and the layout
+   decision run once, for both channels.
+4. **First channel**: its input is `l`, or when narrowing `l w + (1 - w) r` with `w` from 1 down by `0.5 / n` per
+   sample (`mlow_stereo_narrow`), or when widening with `w` from 0.5 up by `0.5 / n` (`mlow_stereo_widen`),
+   computed in f32 (`(l * w) + ((1 - w) * r)`, `w = step + w` after each sample), truncated to an integer and
+   wrapped to 16 bits. The narrowing flag turns off unless narrowing. The first channel's frame encoder codes it.
+5. **Second channel**: its input is `r`, or when narrowing the same expression with `w` from 0 up by `0.5 / n`, or
+   when widening from 0.5 down by `0.5 / n`. Narrowing turns the narrowing flag on. The second channel's frame
+   encoder codes it into the same range encoder, after the first.
+6. **TOC** as step 7 above (never the DTX form), with bit 0 set; the redundancy flag is the second channel's.
+7. The control's bitrate, primary bitrate and FEC bitrate are doubled back.
+
+Both channels share the encoder control: the previous internal rate the first channel's frame encoder writes is the
+one the second reads, so only the first clears its band split history on a change of internal rate. They also share
+the voice detector and the comfort-noise store: each channel's first frame may be stored, in turn, and a later
+comfort-noise update chooses among the frames both stored. After the packet, `k` becomes its coded channels and
+step 8 applies.
 
 ## The frame encoder (one packet)
 
@@ -64,7 +106,6 @@ resampler (cleared), and the frame encoder.
 | the subframe encoder's state (`excitation.md`) | see there |
 | the frames stored for redundancy with their high-band indices, and the pending flag | cleared, off |
 | the last packet's low-bitrate flag, internal rate, duration, and its last frame's voiced flag | 0 |
-| the comfort-noise store: three slots of a record, an energy, a low-bitrate flag and two high-band indices; the last slot written | energies `FLT_MAX`, last slot 0 |
 | the high band's analysis state (`highband.md`) | 0 |
 
 ### 1. In-band redundancy of the previous packet
@@ -174,9 +215,10 @@ buffer, 32 samples before the corresponding input sample of the packet. `last = 
     (`lsf.md`), searches the excitation and, in the 32 kHz layouts, chooses the high-band indices (`highband.md`).
 11. **Pitch state**: unless the frame is voiced and not the last of the packet, the pitch search's previous coarse
     lag and previous lag are reset to -1. A packet's first frame therefore never continues a pitch contour.
-12. **Comfort-noise store**: when `f = 0`, the frame is not voiced and chunk 0 is inactive or in hangover, the next
-    slot (`(last + 1) mod 3`) takes the frame's record, the energy `E_f`, the low-bitrate flag and the high-band
-    indices.
+12. **Comfort-noise store** (the MLow encoder's, kept with the DTX state: three slots of a record, an energy, a
+    low-bitrate flag and two high-band indices, and the last slot written; energies `FLT_MAX` and last slot 0
+    initially): when `f = 0`, the frame is not voiced and chunk 0 is inactive or in hangover, the next slot
+    (`(last + 1) mod 3`) takes the frame's record, the energy `E_f`, the low-bitrate flag and the high-band indices.
 13. **Coding**:
     - In a packet that is not DTX, the frame is coded (`parameters.md`): active when a chunk is active or in
       hangover, continuing as above, with the first-frame flag and the previous frame's voiced flag; in the 32 kHz

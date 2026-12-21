@@ -225,12 +225,27 @@ final class FrameDecoder {
      * @return the number of samples written
      */
     int synthesize(Toc packetToc, int mode, int lostSamples, short[] pcm, int pcmOffset) {
-        var lost = mode == LOST;
         if (postfilterMode == 7) {
             // The module's MLow call evaluates mode 7's hysteresis before its frame decode evaluates it again, lost
             // spans below 10 ms included; the second evaluation repeats the first unless the threshold sum wraps.
             hysteresis();
         }
+        return synthesizeFrames(packetToc, mode, lostSamples, pcm, pcmOffset);
+    }
+
+    /**
+     * Synthesizes a packet as {@link #synthesize} does, without the MLow call's first evaluation of mode 7's
+     * hysteresis, which the caller made ({@link #hysteresis()}).
+     *
+     * @param packetToc the packet's table of contents; ignored for a lost packet
+     * @param mode {@link #NORMAL}, {@link #LOST} or {@link #RECOVER}
+     * @param lostSamples the duration of a lost packet, in samples at the output rate
+     * @param pcm receives the samples at the output rate
+     * @param pcmOffset the index of the first sample
+     * @return the number of samples written
+     */
+    int synthesizeFrames(Toc packetToc, int mode, int lostSamples, short[] pcm, int pcmOffset) {
+        var lost = mode == LOST;
         var t = toc;
         if (!lost) {
             t.copyFrom(packetToc);
@@ -475,7 +490,7 @@ final class FrameDecoder {
      *
      * @return whether the mode is on
      */
-    private boolean hysteresis() {
+    boolean hysteresis() {
         if (meterStarted && meterRate > 0.0f) {
             if (neuralOn) {
                 if (meterRate > (float) (neuralMargin + neuralBitrate)) {

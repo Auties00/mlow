@@ -193,7 +193,10 @@ In mode 7 the MLow decoder's call (`mlow_decode`) evaluates this hysteresis once
 complexity 7 or more (the default is 10), and the frame decode evaluates it again, except for a concealed piece of 2.5
 or 7.5 ms (the packet layer conceals 5 ms as 10, `frame.md`); both update the state. CELT packets, and the spans
 concealed after them, evaluate nothing. The second evaluation repeats the first unless `rb + margin` wraps below `rb`:
-then an on state turns off at every evaluation and an off state turns on.
+then an on state turns off at every evaluation and an off state turns on. With two coded channels each channel keeps
+its own meter and state: the call's evaluation reads the first channel's and writes a change to both, and each
+channel's frame decode evaluates its own again (`frame.md`), so the channels part when their meters, which count the
+whole payload less their own redundancy, straddle a threshold.
 
 
 **The meter** runs after the frames of every normal decode (not concealed, not recovered) of an active packet,

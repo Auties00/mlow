@@ -30,6 +30,10 @@ public final class FixtureStream {
     private final Map<String, Pass> passes = new LinkedHashMap<>();
     private final Map<String, List<Probe>> probes = new HashMap<>();
     private short[] input;
+    /** The input's channels: 2 when the recipe gives a right signal, interleaved in {@link #input()}. */
+    private int inputChannels = 1;
+    /** The decoders' output channels: 2 when the recipe asks for them, interleaved in the passes' samples. */
+    private int decoderChannels = 1;
     /** The manifest entry whose probe part is still to be read, or {@code null}. */
     private FixtureManifest.Entry pendingProbes;
     /** The directory of a development fixture, where its probe part may lie, or {@code null}. */
@@ -126,6 +130,17 @@ public final class FixtureStream {
         for (var r : f.records()) {
             var b = r.buffer();
             switch (r.type()) {
+                case FixtureFile.META -> {
+                    if (!probesOnly) {
+                        for (var line : r.text().split("\n")) {
+                            if (line.startsWith("signal.right=")) {
+                                s.inputChannels = 2;
+                            } else if (line.startsWith("decoder.channels=")) {
+                                s.decoderChannels = Integer.parseInt(line.substring("decoder.channels=".length()));
+                            }
+                        }
+                    }
+                }
                 case FixtureFile.SECTION -> {
                     section = r.text();
                     if (!probesOnly && section.startsWith("decode ")) {
@@ -195,6 +210,20 @@ public final class FixtureStream {
      */
     public String name() {
         return name;
+    }
+
+    /**
+     * {@return the input's channels, 1 or 2 (interleaved, left first)}
+     */
+    public int inputChannels() {
+        return inputChannels;
+    }
+
+    /**
+     * {@return the decoders' output channels, 1 or 2 (interleaved, left first, in each output's samples)}
+     */
+    public int decoderChannels() {
+        return decoderChannels;
     }
 
     /**

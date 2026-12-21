@@ -10,11 +10,13 @@ import com.github.auties00.mlow.internal.math.Libm;
  * range coder's flush, the trailing zero bytes dropped, the one-byte packet of a DTX frame without payload).
  *
  * <p>The settings keep the Opus layer in MLow mode: the voice signal type and the VoIP application, frames of 10, 20,
- * 60 or 120 ms, and a bitrate of at most {@link #MAX_BITRATE} or the automatic one (at most 54000, at 48 kHz in 10 ms
- * frames). libopus's mode decision then always picks MLow: its equivalent rate, at most 51000 after the frame-rate
- * correction, stays below its MLow threshold of 71159. Each setter takes the value the corresponding request takes
- * and stores it as the module's control function does; {@link #reset()} keeps them, as {@code OPUS_RESET_STATE}
- * does. Instances are not thread-safe.
+ * 60 or 120 ms, and a bitrate of at most {@link #MAX_BITRATE} or the automatic one (at most 54000 for mono input, at
+ * 48 kHz in 10 ms frames; for two input channels, not at 48 kHz). libopus's mode decision then always picks MLow: its
+ * equivalent rate, at most 51000 after the frame-rate correction, stays below its MLow threshold, 71159 for mono input
+ * and at least 51470 for two channels. Two input channels are coded as two channels, as the module's request 4022
+ * forcing two coded channels gives them (the MLow encoder may still mix them down). Each setter takes the value the
+ * corresponding request takes and stores it as the module's control function does; {@link #reset()} keeps them, as
+ * {@code OPUS_RESET_STATE} does. Instances are not thread-safe.
  */
 public final class PacketEncoder {
     /** A bad argument (OPUS_BAD_ARG). */
@@ -31,6 +33,8 @@ public final class PacketEncoder {
     public static final int MAX_PACKET = 1276;
 
     private final int rate;
+    /** The input channels, 1 or 2. */
+    private final int channels;
     private final EncoderControl control;
     private final ChannelEncoder channel;
     private final RangeEncoder ec = new RangeEncoder();
@@ -55,7 +59,17 @@ public final class PacketEncoder {
      * @param rate the input rate: 8000, 12000, 16000, 24000 or 48000
      */
     public PacketEncoder(int rate) {
-        this(rate, new ExcitationStage());
+        this(rate, 1);
+    }
+
+    /**
+     * Creates an encoder.
+     *
+     * @param rate the input rate: 8000, 12000, 16000, 24000 or 48000
+     * @param channels the input channels, 1 or 2
+     */
+    public PacketEncoder(int rate, int channels) {
+        this(rate, channels, new ExcitationStage());
     }
 
     /**
@@ -65,16 +79,45 @@ public final class PacketEncoder {
      * @param subframes the subframe encoder
      */
     PacketEncoder(int rate, FrameEncoder.Subframes subframes) {
+        this(rate, 1, subframes);
+    }
+
+    /**
+     * Creates an encoder with a given subframe encoder for the first coded channel.
+     *
+     * @param rate the input rate: 8000, 12000, 16000, 24000 or 48000
+     * @param channels the input channels, 1 or 2
+     * @param subframes the subframe encoder
+     */
+    PacketEncoder(int rate, int channels, FrameEncoder.Subframes subframes) {
+        this(rate, channels, subframes, channels != 2 ? null
+                : subframes instanceof ExcitationStage first ? new ExcitationStage(first) : new ExcitationStage());
+    }
+
+    /**
+     * Creates an encoder with given subframe encoders.
+     *
+     * @param rate the input rate: 8000, 12000, 16000, 24000 or 48000
+     * @param channels the input channels, 1 or 2
+     * @param subframes the subframe encoder of the first coded channel
+     * @param second the subframe encoder of the second coded channel; {@code null} for mono input
+     */
+    PacketEncoder(int rate, int channels, FrameEncoder.Subframes subframes, FrameEncoder.Subframes second) {
         if (rate != 8000 && rate != 12000 && rate != 16000 && rate != 24000 && rate != 48000) {
             throw new IllegalArgumentException("rate " + rate);
         }
+        if (channels != 1 && channels != 2) {
+            throw new IllegalArgumentException("channels " + channels);
+        }
         this.rate = rate;
+        this.channels = channels;
         this.analysis = rate >= 16000 ? new TonalityAnalysis(rate) : null;
-        this.control = new EncoderControl(rate, 1);
-        this.channel = new ChannelEncoder(new FrameEncoder(subframes));
-        this.frameFloat = new float[rate * 120 / 1000];
-        this.frameShort = new short[rate * 120 / 1000];
-        this.floatInput = new short[rate * 120 / 1000];
+        this.control = new EncoderControl(rate, channels);
+        this.channel = new ChannelEncoder(new FrameEncoder(subframes),
+                channels == 2 ? new FrameEncoder(second) : null);
+        this.frameFloat = new float[rate * 120 / 1000 * channels];
+        this.frameShort = new short[rate * 120 / 1000 * channels];
+        this.floatInput = new short[rate * 120 / 1000 * channels];
         control.reset();
         userBitrate = AUTO;
         lsbDepth = 24;
@@ -95,14 +138,15 @@ public final class PacketEncoder {
     }
 
     /**
-     * Copies the complete state of another encoder of the same rate, settings included.
+     * Copies the complete state of another encoder of the same rate and channels, settings included.
      *
      * @param other the encoder to copy
-     * @throws IllegalArgumentException if the other encoder's input rate differs
+     * @throws IllegalArgumentException if the other encoder's input rate or channels differ
      */
     public void copyFrom(PacketEncoder other) {
-        if (other.rate != rate) {
-            throw new IllegalArgumentException("copy of a " + other.rate + " Hz encoder into a " + rate + " Hz one");
+        if (other.rate != rate || other.channels != channels) {
+            throw new IllegalArgumentException("copy of a " + other.rate + " Hz, " + other.channels + "-channel"
+                    + " encoder into a " + rate + " Hz, " + channels + "-channel one");
         }
         control.copyFrom(other.control);
         channel.copyFrom(other.channel);
@@ -315,9 +359,9 @@ public final class PacketEncoder {
      * here without touching the state; the module answers 2.5 and 5 ms with CELT and the others with an internal
      * error after its tonality analysis has run.
      *
-     * @param pcm the samples: 10, 20, 60 or 120 ms at the encoder's rate
+     * @param pcm the samples: 10, 20, 60 or 120 ms at the encoder's rate, two channels interleaved
      * @param offset the index of the first sample
-     * @param length the number of samples
+     * @param length the number of samples per channel
      * @param out receives the packet
      * @param outOffset the index of its first byte
      * @param maxBytes the most bytes the packet may take
@@ -327,7 +371,7 @@ public final class PacketEncoder {
         if (!validLength(length)) {
             return BAD_ARG;
         }
-        for (var i = 0; i < length; i++) {
+        for (var i = 0; i < length * channels; i++) {
             frameFloat[i] = (float) pcm[offset + i] * 0x1p-15f;
         }
         return encodeNative(pcm, offset, length, out, outOffset, maxBytes);
@@ -339,9 +383,9 @@ public final class PacketEncoder {
      * giving -32768), and the 16-bit samples are encoded. The module has no float entry point of its own; the result
      * is that of {@link #encode(short[], int, int, byte[], int, int)} on the converted samples.
      *
-     * @param pcm the samples: 10, 20, 60 or 120 ms at the encoder's rate
+     * @param pcm the samples: 10, 20, 60 or 120 ms at the encoder's rate, two channels interleaved
      * @param offset the index of the first sample
-     * @param length the number of samples
+     * @param length the number of samples per channel
      * @param out receives the packet
      * @param outOffset the index of its first byte
      * @param maxBytes the most bytes the packet may take
@@ -351,7 +395,7 @@ public final class PacketEncoder {
         if (!validLength(length)) {
             return BAD_ARG;
         }
-        for (var i = 0; i < length; i++) {
+        for (var i = 0; i < length * channels; i++) {
             floatInput[i] = toShort(pcm[offset + i]);
         }
         return encode(floatInput, 0, length, out, outOffset, maxBytes);
@@ -422,7 +466,7 @@ public final class PacketEncoder {
     }
 
     private void toShorts(int length) {
-        for (var i = 0; i < length; i++) {
+        for (var i = 0; i < length * channels; i++) {
             frameShort[i] = toShort(frameFloat[i]);
         }
     }
@@ -450,12 +494,12 @@ public final class PacketEncoder {
         } else if (analysis != null && analysis.initialized) {
             analysis.reset();
         }
-        var bitrate = userBitrate == AUTO ? rate + rate * 60 / length : userBitrate;
+        var bitrate = userBitrate == AUTO ? rate * channels + rate * 60 / length : userBitrate;
         assert mlowMode(bitrate, length);
         var c = control;
         c.maxBits = (max - 1) << 3;
         c.bitrate = bitrate;
-        c.streamChannels = 1;
+        c.streamChannels = channels;
         c.frameMs = length * 1000 / rate;
         toShorts(length);
         ec.init(out, outOffset + 1, max - 1);
@@ -489,16 +533,16 @@ public final class PacketEncoder {
     }
 
     /**
-     * Runs the tonality analysis on the frame and derives the voice detector's activity verdict: none without a
-     * result; inactive for digital silence (no sample above {@code 2^-d} in magnitude, {@code d} the bit depth up
-     * to 16); active when the activity probability exceeds 0.1 (the peak energy then follows the frame's mean
-     * energy, decaying by 0.999 per frame); otherwise active when the peak energy is below 316.23 times the frame's
-     * mean energy.
+     * Runs the tonality analysis on the frame (the channels' mix) and derives the voice detector's activity verdict:
+     * none without a result; inactive for digital silence (no sample of any channel above {@code 2^-d} in magnitude,
+     * {@code d} the bit depth up to 16); active when the activity probability exceeds 0.1 (the peak energy then
+     * follows the frame's mean energy over every channel's samples, decaying by 0.999 per frame); otherwise active
+     * when the peak energy is below 316.23 times the frame's mean energy.
      */
     private int analysisActivity(short[] pcm, int offset, int length) {
         var lo = 0.0f;
         var hi = 0.0f;
-        for (var i = 0; i < length; i++) {
+        for (var i = 0; i < length * channels; i++) {
             var x = frameFloat[i];
             lo = lo < x ? lo : x;
             hi = hi > x ? hi : x;
@@ -506,7 +550,7 @@ public final class PacketEncoder {
         lo = -lo;
         var depth = lsbDepth < 16 ? lsbDepth : 16;
         var silent = 1.0f / (float) (1 << depth) >= (lo < hi ? hi : lo);
-        analysis.analyse(pcm, offset, length, length, -2, 1, depth, info);
+        analysis.analyse(pcm, offset, length, length, -2, channels, depth, info);
         var valid = info.valid;
         var probability = info.activityProbability;
         if (silent) {
@@ -527,12 +571,13 @@ public final class PacketEncoder {
     }
 
     private float meanEnergy(int length) {
+        var n = length * channels;
         var energy = 0.0f;
-        for (var i = 0; i < length; i++) {
+        for (var i = 0; i < n; i++) {
             var x = frameFloat[i];
             energy = x * x + energy;
         }
-        return energy / (float) length;
+        return energy / (float) n;
     }
 
     /**
@@ -543,13 +588,14 @@ public final class PacketEncoder {
         var equivalent = bitrate;
         var frameRate = rate / length;
         if (frameRate >= 51) {
-            equivalent = (-60 * (frameRate - 50)) + equivalent;
+            equivalent = (-(40 * channels + 20) * (frameRate - 50)) + equivalent;
         }
         var cx = control.complexity;
         var rated = (cx + 90) * equivalent / 100;
         var loss = control.loss;
         var lossShare = rated * loss / (loss * 12 + 20);
-        var threshold = 10000 + ((54000 * 127 * 127) >> 14) + 8000;
+        // Two channels interpolate the voice threshold between 64000 and 44000 by the stereo width: at least 44000.
+        var threshold = 10000 + (((channels == 2 ? 34000 : 54000) * 127 * 127) >> 14) + 8000;
         threshold = previousMode == 1002 ? threshold - 4000 : previousMode > 0 ? threshold + 4000 : threshold;
         var mode = rated - lossShare < threshold ? 1003 : 1002;
         if (control.dtx || control.inbandFec && loss > (128 - 127) >> 4) {

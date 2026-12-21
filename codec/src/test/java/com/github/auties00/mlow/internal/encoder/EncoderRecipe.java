@@ -13,12 +13,13 @@ import java.util.Map;
  * the scheduled requests by packet, applied to a {@link PacketEncoder} as the oracle applies them to the module.
  *
  * @param rate the input rate
+ * @param channels the input channels: 2 when the recipe gives a right signal
  * @param frameMs the frame duration in ms
  * @param requests the requests, {@code {request, value}}, in order
  * @param schedule the requests applied before a packet, by packet index
  * @param maxBytes the packet capacity the oracle passed to each encode call
  */
-record EncoderRecipe(int rate, int frameMs, List<int[]> requests, Map<Integer, List<int[]>> schedule,
+record EncoderRecipe(int rate, int channels, int frameMs, List<int[]> requests, Map<Integer, List<int[]>> schedule,
                      int maxBytes) {
     /** The recipes directory, relative to the codec module. */
     static final Path RECIPES = Path.of("../oracle/recipes/derivations");
@@ -32,6 +33,7 @@ record EncoderRecipe(int rate, int frameMs, List<int[]> requests, Map<Integer, L
      */
     static EncoderRecipe load(String name) throws IOException {
         var rate = 16000;
+        var channels = 1;
         var frameMs = 60;
         var maxBytes = 4000;
         var requests = new ArrayList<int[]>();
@@ -61,13 +63,21 @@ record EncoderRecipe(int rate, int frameMs, List<int[]> requests, Map<Integer, L
                                 .addAll(requests(item.substring(colon + 1)));
                     }
                 }
-                case "encoder.switch", "encoder.append", "decoder.packet", "signal.right" ->
+                case "signal.right" -> channels = 2;
+                case "encoder.switch", "encoder.append", "decoder.packet" ->
                         throw new IllegalArgumentException(name + ": " + key + " is not supported");
                 default -> {
                 }
             }
         }
-        return new EncoderRecipe(rate, frameMs, requests, schedule, maxBytes);
+        for (var r : requests) {
+            // The coded channels are forced to the input's, as WhatsApp's codec forces them.
+            if (r[0] == 4022 && r[1] != channels) {
+                throw new IllegalArgumentException(name + ": request 4022=" + r[1] + " with " + channels
+                        + " input channels");
+            }
+        }
+        return new EncoderRecipe(rate, channels, frameMs, requests, schedule, maxBytes);
     }
 
     private static List<int[]> requests(String value) {
@@ -122,11 +132,15 @@ record EncoderRecipe(int rate, int frameMs, List<int[]> requests, Map<Integer, L
                     throw new IllegalArgumentException("signal " + value);
                 }
             }
-            case 4022, 4050 -> {
+            // The coded channels, checked against the input's channels when the recipe is read.
+            case 4022 -> {
+            }
+            case 4050 -> {
                 if (value != 1) {
                     throw new IllegalArgumentException(request + "=" + value);
                 }
             }
+            case 4028 -> e.reset();
             case 4002 -> e.bitrate(value);
             case 4010 -> e.complexity(value);
             case 4036 -> e.lsbDepth(value);

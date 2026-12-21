@@ -326,13 +326,16 @@ public final class CopiedState {
             return !(boolean) value;
         }
         var step = 1 + random.nextInt(50);
+        // A large value may absorb the step: the next value up changes it then.
         if (type == double.class) {
             var d = (double) value;
-            return Double.isFinite(d) ? d + step + 0.5 : step + 0.5;
+            var e = Double.isFinite(d) ? d + step + 0.5 : step + 0.5;
+            return e != d ? e : Math.nextUp(d);
         }
         if (type == float.class) {
             var f = (float) value;
-            return Float.isFinite(f) ? f + step + 0.5f : step + 0.5f;
+            var g = Float.isFinite(f) ? f + step + 0.5f : step + 0.5f;
+            return g != f ? g : Math.nextUp(f);
         }
         if (type == long.class) {
             return (long) value + step;

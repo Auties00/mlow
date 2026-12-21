@@ -14,7 +14,8 @@ import java.util.Arrays;
  * Decodes MLow streams the way the module's Opus layer does: MLow and CELT packets, the transitions between them (a
  * concealed overlap cross-faded in, or a CELT redundancy frame at the end of an MLow frame), concealment in the
  * layer's calls, recovery from the next packet's in-band redundancy, and the conversion of the layer's float
- * samples to 16-bit samples with its soft clipping.
+ * samples to 16-bit samples with its soft clipping; into one or two output channels, interleaved, from packets of one
+ * or two coded channels ({@code mlow_decode}'s channel handling for MLow).
  *
  * <p>A call that throws leaves the decoder as it was before the call. Instances are not thread-safe.
  */
@@ -27,12 +28,18 @@ public final class PacketDecoder {
     private static final int MODE_MLOW = 1003;
 
     private final int sampleRate;
+    /** The output channels, 1 or 2. */
+    private final int channels;
     private final int f20;
     private final int f10;
     private final int f5;
     private final int f25;
+    /** The MLow decoder of the first coded channel. */
     private final FrameDecoder mlow;
     private final FrameDecoder mlowCheckpoint;
+    /** The MLow decoder of the second coded channel. */
+    private final FrameDecoder second;
+    private final FrameDecoder secondCheckpoint;
     private final CeltDecoder celt;
     private final CeltDecoder celtCheckpoint;
 
@@ -49,43 +56,65 @@ public final class PacketDecoder {
     private int bandwidth;
     /** The coded channels of the last packet. */
     private int streamChannels;
-    /** The soft clipper's memory. */
-    private final float[] softclipMem = new float[1];
+    /** The soft clipper's memory, per output channel. */
+    private final float[] softclipMem;
     private int prevModeSaved;
     private boolean prevRedundancySaved;
     private int frameSizeSaved;
     private int modeSaved;
     private int bandwidthSaved;
     private int streamChannelsSaved;
-    private float softclipSaved;
+    private final float[] softclipSaved;
 
     private final RangeDecoder ec = new RangeDecoder();
     private final Toc toc = new Toc();
     private final ParameterDecoder.State params = new ParameterDecoder.State();
+    private final ParameterDecoder.State secondParams = new ParameterDecoder.State();
     private final int[] offsets = new int[PacketParser.MAX_FRAMES];
     private final int[] sizes = new int[PacketParser.MAX_FRAMES];
-    private final float[] pcm = new float[MAX_PACKET_SAMPLES];
-    private final short[] mlowPcm = new short[MAX_PACKET_SAMPLES];
+    private final float[] pcm;
+    /** The MLow samples of a frame, in the output channels, interleaved. */
+    private final short[] mlowPcm;
+    /** The MLow samples of a frame's first coded channel, then of its second. */
+    private final short[] firstPcm = new short[MAX_PACKET_SAMPLES];
+    private final short[] secondPcm = new short[MAX_PACKET_SAMPLES];
     private final float[] transition;
     private final float[] redundant;
+
+    /**
+     * Creates a decoder of mono output.
+     *
+     * @param sampleRate the output rate: 8000, 16000, 24000 or 48000
+     */
+    public PacketDecoder(int sampleRate) {
+        this(sampleRate, 1);
+    }
 
     /**
      * Creates a decoder.
      *
      * @param sampleRate the output rate: 8000, 16000, 24000 or 48000
+     * @param channels the output channels, 1 or 2
      */
-    public PacketDecoder(int sampleRate) {
+    public PacketDecoder(int sampleRate, int channels) {
         this.sampleRate = sampleRate;
+        this.channels = channels;
         f20 = sampleRate / 50;
         f10 = f20 >> 1;
         f5 = f10 >> 1;
         f25 = f5 >> 1;
         mlow = new FrameDecoder(sampleRate);
         mlowCheckpoint = new FrameDecoder(sampleRate);
-        celt = new CeltDecoder(sampleRate, 1);
-        celtCheckpoint = new CeltDecoder(sampleRate, 1);
-        transition = new float[f5];
-        redundant = new float[f5];
+        second = new FrameDecoder(sampleRate);
+        secondCheckpoint = new FrameDecoder(sampleRate);
+        celt = new CeltDecoder(sampleRate, channels);
+        celtCheckpoint = new CeltDecoder(sampleRate, channels);
+        pcm = new float[MAX_PACKET_SAMPLES * channels];
+        mlowPcm = new short[MAX_PACKET_SAMPLES * channels];
+        transition = new float[f5 * channels];
+        redundant = new float[f5 * channels];
+        softclipMem = new float[channels];
+        softclipSaved = new float[channels];
         resetLayer();
     }
 
@@ -96,7 +125,7 @@ public final class PacketDecoder {
         mode = MODE_NONE;
         bandwidth = 0;
         streamChannels = 1;
-        softclipMem[0] = 0.0f;
+        Arrays.fill(softclipMem, 0.0f);
     }
 
     /**
@@ -106,6 +135,7 @@ public final class PacketDecoder {
      */
     public void postfilterMode(int mode) {
         mlow.postfilterMode = mode;
+        second.postfilterMode = mode;
     }
 
     /**
@@ -115,6 +145,7 @@ public final class PacketDecoder {
      */
     public void cutoff(int cutoff) {
         mlow.cutoff = cutoff;
+        second.cutoff = cutoff;
     }
 
     /**
@@ -124,6 +155,7 @@ public final class PacketDecoder {
      */
     public void neuralBitrate(int bitrate) {
         mlow.neuralBitrate = bitrate;
+        second.neuralBitrate = bitrate;
     }
 
     /**
@@ -133,6 +165,7 @@ public final class PacketDecoder {
      */
     public void neuralMargin(int margin) {
         mlow.neuralMargin = margin;
+        second.neuralMargin = margin;
     }
 
     /**
@@ -144,25 +177,32 @@ public final class PacketDecoder {
         resetLayer();
     }
 
+    /** Resets the MLow decoder of both coded channels, keeping the settings. */
     private void resetMlow() {
-        var postfilterMode = mlow.postfilterMode;
-        var cutoff = mlow.cutoff;
-        var neuralBitrate = mlow.neuralBitrate;
-        var neuralMargin = mlow.neuralMargin;
-        mlow.reset();
-        mlow.postfilterMode = postfilterMode;
-        mlow.cutoff = cutoff;
-        mlow.neuralBitrate = neuralBitrate;
-        mlow.neuralMargin = neuralMargin;
+        resetMlow(mlow);
+        resetMlow(second);
+    }
+
+    private static void resetMlow(FrameDecoder decoder) {
+        var postfilterMode = decoder.postfilterMode;
+        var cutoff = decoder.cutoff;
+        var neuralBitrate = decoder.neuralBitrate;
+        var neuralMargin = decoder.neuralMargin;
+        decoder.reset();
+        decoder.postfilterMode = postfilterMode;
+        decoder.cutoff = cutoff;
+        decoder.neuralBitrate = neuralBitrate;
+        decoder.neuralMargin = neuralMargin;
     }
 
     /**
-     * Copies the state of another decoder.
+     * Copies the state of another decoder of the same rate and channels.
      *
      * @param other the decoder to copy
      */
     public void copyFrom(PacketDecoder other) {
         mlow.copyFrom(other.mlow);
+        second.copyFrom(other.second);
         celt.copyFrom(other.celt);
         prevMode = other.prevMode;
         prevRedundancy = other.prevRedundancy;
@@ -170,11 +210,12 @@ public final class PacketDecoder {
         mode = other.mode;
         bandwidth = other.bandwidth;
         streamChannels = other.streamChannels;
-        softclipMem[0] = other.softclipMem[0];
+        System.arraycopy(other.softclipMem, 0, softclipMem, 0, channels);
     }
 
     private void checkpoint() {
         mlowCheckpoint.copyFrom(mlow);
+        secondCheckpoint.copyFrom(second);
         celtCheckpoint.copyFrom(celt);
         prevModeSaved = prevMode;
         prevRedundancySaved = prevRedundancy;
@@ -182,11 +223,12 @@ public final class PacketDecoder {
         modeSaved = mode;
         bandwidthSaved = bandwidth;
         streamChannelsSaved = streamChannels;
-        softclipSaved = softclipMem[0];
+        System.arraycopy(softclipMem, 0, softclipSaved, 0, channels);
     }
 
     private void restore() {
         mlow.copyFrom(mlowCheckpoint);
+        second.copyFrom(secondCheckpoint);
         celt.copyFrom(celtCheckpoint);
         prevMode = prevModeSaved;
         prevRedundancy = prevRedundancySaved;
@@ -194,7 +236,7 @@ public final class PacketDecoder {
         mode = modeSaved;
         bandwidth = bandwidthSaved;
         streamChannels = streamChannelsSaved;
-        softclipMem[0] = softclipSaved;
+        System.arraycopy(softclipSaved, 0, softclipMem, 0, channels);
     }
 
     /**
@@ -206,18 +248,17 @@ public final class PacketDecoder {
      * @param packet the array holding the packet
      * @param offset the index of its first byte
      * @param length its length, positive
-     * @param out receives the samples
-     * @param outOffset the index of the first sample; {@link #MAX_PACKET_SAMPLES} must fit
-     * @return the number of samples written
+     * @param out receives the samples, interleaved
+     * @param outOffset the index of the first sample; {@link #MAX_PACKET_SAMPLES} samples per channel must fit
+     * @return the number of samples written per channel
      * @throws MediaException.Malformed if the packet is invalid or corrupt
-     * @throws MediaException.Unsupported if the packet uses two coded MLow channels
      */
     public int decode(byte[] packet, int offset, int length, short[] out, int outOffset) throws MediaException {
         var count = validate(packet, offset, length);
         var frame = packetFrameSize(packet[offset] & 0xFF);
         // The Opus layer's single conversion call takes the packet's duration.
         var n = count * frame;
-        Arrays.fill(pcm, 0, n, 0.0f);
+        Arrays.fill(pcm, 0, n * channels, 0.0f);
         checkpoint();
         try {
             decodeNative(packet, offset, count, n);
@@ -232,16 +273,16 @@ public final class PacketDecoder {
     /**
      * Conceals a lost span the way the module's Opus layer does: in calls of at most the last packet's frame
      * duration and 120 ms, each split into 20 ms pieces, then 10 ms, then 5 ms (CELT) or the rest whole (MLow,
-     * which conceals 5 ms as 10 ms of which the first half is kept, and below 10 ms gives silence); before the
-     * first decoded frame, silence.
+     * which conceals 5 ms as 10 ms of which the first half is kept for mono output, 10 ms as 20 ms for stereo
+     * output, and gives silence for other pieces below 10 ms); before the first decoded frame, silence.
      *
-     * @param out receives the samples
+     * @param out receives the samples, interleaved
      * @param outOffset the index of the first sample
-     * @param samples the span, a positive multiple of 2.5 ms
+     * @param samples the span per channel, a positive multiple of 2.5 ms
      * @return {@code samples}
      */
     public int conceal(short[] out, int outOffset, int samples) {
-        Arrays.fill(pcm, 0, samples, 0.0f);
+        Arrays.fill(pcm, 0, samples * channels, 0.0f);
         concealNative(0, samples);
         toShorts(samples, out, outOffset);
         return samples;
@@ -256,12 +297,11 @@ public final class PacketDecoder {
      * @param packet the array holding the following packet
      * @param offset the index of its first byte
      * @param length its length, positive
-     * @param out receives the samples
+     * @param out receives the samples, interleaved
      * @param outOffset the index of the first sample
-     * @param samples the span, a positive multiple of 2.5 ms
+     * @param samples the span per channel, a positive multiple of 2.5 ms
      * @return {@code samples}
      * @throws MediaException.Malformed if the packet is invalid or its redundancy corrupt
-     * @throws MediaException.Unsupported if the packet uses two coded MLow channels
      */
     public int recover(byte[] packet, int offset, int length, short[] out, int outOffset, int samples)
             throws MediaException {
@@ -273,7 +313,7 @@ public final class PacketDecoder {
             throw new MediaException.Malformed("invalid packet framing");
         }
         var frame = celtPacket ? 0 : packetFrameSize(toc0);
-        Arrays.fill(pcm, 0, samples, 0.0f);
+        Arrays.fill(pcm, 0, samples * channels, 0.0f);
         if (celtPacket || samples < frame || mode == MODE_CELT) {
             concealNative(0, samples);
             toShorts(samples, out, outOffset);
@@ -343,6 +383,7 @@ public final class PacketDecoder {
      * every frame in turn, then the soft clipper, which runs on CELT packets only.
      */
     private void decodeNative(byte[] packet, int offset, int count, int n) throws MediaException {
+        // n: the packet's samples per channel
         var toc0 = packet[offset] & 0xFF;
         var celtPacket = toc0 >= 0xC0;
         frameSize = packetFrameSize(toc0);
@@ -363,7 +404,7 @@ public final class PacketDecoder {
         if (mode == MODE_CELT) {
             softClip(at);
         } else {
-            softclipMem[0] = 0.0f;
+            Arrays.fill(softclipMem, 0.0f);
         }
     }
 
@@ -386,9 +427,9 @@ public final class PacketDecoder {
      * @param dataOffset the index of the frame's payload (after an MLow frame's table of contents)
      * @param len the payload's length; at most 1 conceals
      * @param frameToc the frame's table-of-contents byte (an MLow frame's own, a CELT packet's first)
-     * @param out receives the samples
-     * @param at the index of the first sample in {@code out}
-     * @param size the samples available
+     * @param out receives the samples, interleaved
+     * @param at the first sample's index per channel in {@code out}
+     * @param size the samples available per channel
      * @param fec whether to decode the frame's in-band redundancy
      * @return the samples produced
      */
@@ -412,7 +453,7 @@ public final class PacketDecoder {
             frameMode = prevRedundancy ? MODE_CELT : prevMode;
             frameBandwidth = 0;
             if (frameMode == MODE_NONE) {
-                Arrays.fill(out, at, at + audiosize, 0.0f);
+                Arrays.fill(out, at * channels, (at + audiosize) * channels, 0.0f);
                 return audiosize;
             }
             if (audiosize > f20) {
@@ -477,25 +518,26 @@ public final class PacketDecoder {
             celt.setStartBand(0);
             // The module clears the buffer first: a redundancy frame the CELT decoder refuses (over 1275 bytes)
             // leaves zeros.
-            Arrays.fill(redundant, 0, f5, 0.0f);
+            Arrays.fill(redundant, 0, f5 * channels, 0.0f);
             celt.decode(data, dataOffset + len, redundancyBytes, redundant, 0, f5, null);
         }
         celt.setStartBand(startBand);
+        var c = channels;
         if (frameMode == MODE_MLOW) {
-            Arrays.fill(out, at, at + frame, 0.0f);
+            Arrays.fill(out, at * c, (at + frame) * c, 0.0f);
         } else {
             if (frameMode != prevMode && prevMode > 0 && !prevRedundancy) {
                 celt.resetState();
             }
-            var ret = celt.decode(fec ? null : data, dataOffset, len, out, at, Math.min(f20, frame),
+            var ret = celt.decode(fec ? null : data, dataOffset, len, out, at * c, Math.min(f20, frame),
                     data != null ? ec : null);
             if (ret < 0) {
                 throw new MediaException.Malformed("CELT frame using more bits than it holds");
             }
         }
         if (frameMode != MODE_CELT) {
-            for (var i = 0; i < frame; i++) {
-                out[at + i] = ((float) mlowPcm[i] * 0x1p-15f) + out[at + i];
+            for (var i = 0; i < frame * c; i++) {
+                out[at * c + i] = ((float) mlowPcm[i] * 0x1p-15f) + out[at * c + i];
             }
         }
         var window = celt.window();
@@ -504,20 +546,20 @@ public final class PacketDecoder {
             celt.setStartBand(0);
             // The module clears the buffer first: a redundancy frame the CELT decoder refuses (over 1275 bytes)
             // leaves zeros.
-            Arrays.fill(redundant, 0, f5, 0.0f);
+            Arrays.fill(redundant, 0, f5 * c, 0.0f);
             celt.decode(data, dataOffset + len, redundancyBytes, redundant, 0, f5, null);
-            smoothFade(out, at + frame - f25, redundant, f25, out, at + frame - f25, window);
+            smoothFade(out, (at + frame - f25) * c, redundant, f25 * c, out, (at + frame - f25) * c, window);
         }
         if (redundancy && celtToMlow && (prevMode != MODE_MLOW || prevRedundancy)) {
-            System.arraycopy(redundant, 0, out, at, f25);
-            smoothFade(redundant, f25, out, at + f25, out, at + f25, window);
+            System.arraycopy(redundant, 0, out, at * c, f25 * c);
+            smoothFade(redundant, f25 * c, out, (at + f25) * c, out, (at + f25) * c, window);
         }
         if (transitionOn) {
             if (audiosize >= f5) {
-                System.arraycopy(transition, 0, out, at, f25);
-                smoothFade(transition, f25, out, at + f25, out, at + f25, window);
+                System.arraycopy(transition, 0, out, at * c, f25 * c);
+                smoothFade(transition, f25 * c, out, (at + f25) * c, out, (at + f25) * c, window);
             } else {
-                smoothFade(transition, 0, out, at, out, at, window);
+                smoothFade(transition, 0, out, at * c, out, at * c, window);
             }
         }
         prevMode = frameMode;
@@ -527,126 +569,192 @@ public final class PacketDecoder {
 
     /**
      * The MLow decoder's call for one frame ({@code mlow_decode}): reset after CELT, then the frame decoded from
-     * {@link #ec}, recovered from its redundancy, or concealed, into {@link #mlowPcm}.
+     * {@link #ec}, recovered from its redundancy, or concealed, into {@link #mlowPcm} in the output channels.
+     *
+     * <p>A frame of two coded channels is decoded channel by channel from the same range decoder, the second
+     * channel's decoder taking a copy of the first's state when the previous frame had one coded channel; only the
+     * second channel's payload must be consumed exactly. A lost frame keeps the coded channels of the last frame. Mono
+     * output averages the two channels' samples, {@code (a + b + 1) / 2} truncated toward zero; stereo output takes
+     * them to their sides, or a single coded channel to both.
      */
     private void mlowFrame(boolean coded, int frameToc, int frame, boolean fec) throws MediaException {
         if (prevMode == MODE_CELT) {
             resetMlow();
         }
-        if (!coded) {
-            if (frame == f5) {
-                // The MLow decoder conceals at least 10 ms: 5 ms are concealed as 10 ms of which the first half is
-                // kept.
-                mlow.synthesize(toc, FrameDecoder.LOST, f10, mlowPcm, 0);
-            } else {
-                mlow.synthesize(toc, FrameDecoder.LOST, frame, mlowPcm, 0);
+        if (mlow.postfilterMode == 7) {
+            // The call's first evaluation of mode 7's hysteresis reads the first channel's meter; a change it makes
+            // is written to both channels.
+            var on = mlow.neuralOn;
+            if (mlow.hysteresis() != on) {
+                second.neuralOn = mlow.neuralOn;
             }
-            return;
         }
-        toc.read(frameToc);
-        if (fec && !toc.redundancy) {
+        var mode = FrameDecoder.LOST;
+        if (coded) {
+            toc.read(frameToc);
             // The module turns a recovery without redundancy into a concealment, which runs whatever the previous
             // mode, and counts as a decoded frame for the next losses.
-            mlow.synthesize(toc, FrameDecoder.LOST, frame, mlowPcm, 0);
-            return;
+            mode = !fec ? FrameDecoder.NORMAL : toc.redundancy ? FrameDecoder.RECOVER : FrameDecoder.LOST;
         }
-        params.copyFrom(mlow.params);
-        try {
-            mlow.parse(toc, ec, fec ? FrameDecoder.RECOVER : FrameDecoder.NORMAL, true);
-        } catch (MediaException e) {
-            mlow.params.copyFrom(params);
-            throw e;
+        var stereo = mode == FrameDecoder.LOST ? mlow.plc.lastToc.stereo : toc.stereo;
+        if (stereo && !mlow.plc.lastToc.stereo) {
+            second.copyFrom(mlow);
         }
-        var m = mlow.synthesize(toc, fec ? FrameDecoder.RECOVER : FrameDecoder.NORMAL, 0, mlowPcm, 0);
-        Arrays.fill(mlowPcm, m, frame, (short) 0);
+        if (mode != FrameDecoder.LOST) {
+            params.copyFrom(mlow.params);
+            secondParams.copyFrom(second.params);
+            try {
+                mlow.parse(toc, ec, mode, !stereo);
+                if (stereo) {
+                    second.parse(toc, ec, mode, true);
+                }
+            } catch (MediaException e) {
+                mlow.params.copyFrom(params);
+                second.params.copyFrom(secondParams);
+                throw e;
+            }
+        }
+        // The Opus layer asks for twice a lost span of 5 ms times the output channels, and keeps the span's first part;
+        // a recovery that turns into a concealment asks for the span itself.
+        var span = !coded && frame == channels * f5 ? 2 * frame : frame;
+        synthesize(mlow, mode, frame, span, firstPcm);
+        if (stereo) {
+            synthesize(second, mode, frame, span, secondPcm);
+        }
+        var out = mlowPcm;
+        if (channels == 1) {
+            if (stereo) {
+                for (var i = 0; i < frame; i++) {
+                    out[i] = (short) ((firstPcm[i] + secondPcm[i] + 1) / 2);
+                }
+            } else {
+                System.arraycopy(firstPcm, 0, out, 0, frame);
+            }
+        } else {
+            var right = stereo ? secondPcm : firstPcm;
+            for (var i = 0; i < frame; i++) {
+                out[2 * i] = firstPcm[i];
+                out[2 * i + 1] = right[i];
+            }
+        }
     }
 
-    /** The layer's cross-fade: {@code w^2 in2 + (1 - w^2) in1} over 2.5 ms, {@code w} the CELT window at 48 kHz. */
+    /**
+     * Synthesizes one coded channel's frame into {@code out}: a decoded or recovered frame, padded with silence to the
+     * frame's slot, or a concealed span of {@code span} samples, of which the frame keeps the first part. For a lost
+     * span the Opus layer asks for twice 5 ms times the output channels: mono output conceals 5 ms as 10 ms, stereo
+     * output 10 ms as 20 ms, and a 5 ms span of stereo output, asked as 5 ms, is silence.
+     */
+    private void synthesize(FrameDecoder decoder, int mode, int frame, int span, short[] out) {
+        if (mode == FrameDecoder.LOST) {
+            decoder.synthesizeFrames(toc, FrameDecoder.LOST, span, out, 0);
+            return;
+        }
+        var m = decoder.synthesizeFrames(toc, mode, 0, out, 0);
+        Arrays.fill(out, m, frame, (short) 0);
+    }
+
+    /**
+     * The layer's cross-fade of every output channel: {@code w^2 in2 + (1 - w^2) in1} over 2.5 ms, {@code w} the CELT
+     * window at 48 kHz.
+     */
     private void smoothFade(float[] in1, int in1Offset, float[] in2, int in2Offset, float[] out, int outOffset,
                             float[] window) {
         var inc = 48000 / sampleRate;
+        var c = channels;
         for (var i = 0; i < f25; i++) {
             var w = window[i * inc] * window[i * inc];
-            out[outOffset + i] = (w * in2[in2Offset + i]) + ((1.0f - w) * in1[in1Offset + i]);
+            for (var k = 0; k < c; k++) {
+                var j = i * c + k;
+                out[outOffset + j] = (w * in2[in2Offset + j]) + ((1.0f - w) * in1[in1Offset + j]);
+            }
         }
     }
 
-    /** {@code opus_pcm_soft_clip} on the first {@code n} samples of {@link #pcm}. */
+    /** {@code opus_pcm_soft_clip} on the first {@code n} samples per channel of {@link #pcm}. */
     private void softClip(int n) {
         var x = pcm;
         if (n < 1) {
             return;
         }
-        for (var i = 0; i < n; i++) {
+        var c = channels;
+        for (var i = 0; i < n * c; i++) {
             var v = x[i];
             v = v > 2.0f ? 2.0f : v;
             x[i] = v < -2.0f ? -2.0f : v;
         }
-        var a = softclipMem[0];
-        for (var i = 0; i < n; i++) {
-            var ax = a * x[i];
-            if (ax >= 0) {
-                break;
+        for (var ch = 0; ch < c; ch++) {
+            var a = softclipMem[ch];
+            for (var i = 0; i < n; i++) {
+                var k = i * c + ch;
+                var ax = a * x[k];
+                if (ax >= 0) {
+                    break;
+                }
+                x[k] = (ax * x[k]) + x[k];
             }
-            x[i] = (ax * x[i]) + x[i];
-        }
-        var curr = 0;
-        var x0 = x[0];
-        while (true) {
-            int i;
-            for (i = curr; i < n; i++) {
-                if (x[i] > 1.0f || x[i] < -1.0f) {
+            var curr = 0;
+            var x0 = x[ch];
+            while (true) {
+                int i;
+                for (i = curr; i < n; i++) {
+                    var v = x[i * c + ch];
+                    if (v > 1.0f || v < -1.0f) {
+                        break;
+                    }
+                }
+                if (i == n) {
+                    a = 0;
+                    break;
+                }
+                var peakPos = i;
+                var start = i;
+                var end = i;
+                var xi = x[i * c + ch];
+                var maxval = Math.abs(xi);
+                while (start > 0 && xi * x[(start - 1) * c + ch] >= 0) {
+                    start--;
+                }
+                while (end < n && xi * x[end * c + ch] >= 0) {
+                    if (Math.abs(x[end * c + ch]) > maxval) {
+                        maxval = Math.abs(x[end * c + ch]);
+                        peakPos = end;
+                    }
+                    end++;
+                }
+                var special = start == 0 && xi * x[ch] >= 0;
+                a = (maxval - 1) / (maxval * maxval);
+                a = (a * 0x1.01b2b2p-22f) + a;
+                if (xi > 0) {
+                    a = -a;
+                }
+                for (i = start; i < end; i++) {
+                    var k = i * c + ch;
+                    x[k] = ((a * x[k]) * x[k]) + x[k];
+                }
+                if (special && peakPos >= 2 && peakPos > curr) {
+                    var offset = x0 - x[ch];
+                    var delta = offset / (float) peakPos;
+                    for (i = curr; i < peakPos; i++) {
+                        offset = offset - delta;
+                        var k = i * c + ch;
+                        var v = offset + x[k];
+                        v = v > 1.0f ? 1.0f : v;
+                        x[k] = v < -1.0f ? -1.0f : v;
+                    }
+                }
+                curr = end;
+                if (curr == n) {
                     break;
                 }
             }
-            if (i == n) {
-                a = 0;
-                break;
-            }
-            var peakPos = i;
-            var start = i;
-            var end = i;
-            var maxval = Math.abs(x[i]);
-            while (start > 0 && x[i] * x[start - 1] >= 0) {
-                start--;
-            }
-            while (end < n && x[i] * x[end] >= 0) {
-                if (Math.abs(x[end]) > maxval) {
-                    maxval = Math.abs(x[end]);
-                    peakPos = end;
-                }
-                end++;
-            }
-            var special = start == 0 && x[i] * x[0] >= 0;
-            a = (maxval - 1) / (maxval * maxval);
-            a = (a * 0x1.01b2b2p-22f) + a;
-            if (x[i] > 0) {
-                a = -a;
-            }
-            for (i = start; i < end; i++) {
-                x[i] = ((a * x[i]) * x[i]) + x[i];
-            }
-            if (special && peakPos >= 2 && peakPos > curr) {
-                var offset = x0 - x[0];
-                var delta = offset / (float) peakPos;
-                for (i = curr; i < peakPos; i++) {
-                    offset = offset - delta;
-                    var v = offset + x[i];
-                    v = v > 1.0f ? 1.0f : v;
-                    x[i] = v < -1.0f ? -1.0f : v;
-                }
-            }
-            curr = end;
-            if (curr == n) {
-                break;
-            }
+            softclipMem[ch] = a;
         }
-        softclipMem[0] = a;
     }
 
-    /** {@code opus_decode}'s conversion: {@code lrintf} of the clamped {@code 32768 x}. */
+    /** {@code opus_decode}'s conversion of {@code n} samples per channel: {@code lrintf} of the clamped 32768 x. */
     private void toShorts(int n, short[] out, int outOffset) {
-        for (var i = 0; i < n; i++) {
+        for (var i = 0; i < n * channels; i++) {
             var v = pcm[i] * 32768.0f;
             v = v > -32768.0f ? v : -32768.0f;
             v = v < 32767.0f ? v : 32767.0f;
@@ -679,15 +787,11 @@ public final class PacketDecoder {
 
     /**
      * Checks the table of contents of a coded MLow frame: a CELT byte inside an MLow packet is invalid (the module
-     * would read it as MLow comfort noise), a frame longer than its slot fails the module's call, and two coded
-     * channels are unsupported.
+     * would read it as MLow comfort noise), and a frame longer than its slot fails the module's call.
      */
     private static void checkCodedFrame(int frame, int slotMs) throws MediaException {
         if (frame >= 0xC0) {
             throw new MediaException.Malformed("CELT table of contents inside an MLow packet");
-        }
-        if ((frame & 0x01) != 0) {
-            throw new MediaException.Unsupported.Feature("MLow stereo", "two coded MLow channels");
         }
         if (Toc.durationMs(frame) > slotMs) {
             throw new MediaException.Malformed("MLow frame longer than the packet's frame duration");

@@ -449,12 +449,13 @@ public final class OracleSession {
      * @param packet the packet, or {@code null} for a lost one
      * @param frame the samples per channel to produce or allow
      * @param fec whether to decode the packet's in-band FEC data instead of its frame
-     * @param out where the samples go; at least {@code frame} long
-     * @return the module's return value: the samples produced, or a negative error
+     * @param channels the decoder's output channels
+     * @param out where the samples go, interleaved; at least {@code frame * channels} long
+     * @return the module's return value: the samples produced per channel, or a negative error
      */
-    public int decode(int st, byte[] packet, int frame, boolean fec, short[] out) {
+    public int decode(int st, byte[] packet, int frame, boolean fec, int channels, short[] out) {
         int data = 0;
-        int pcm = malloc(2 * frame);
+        int pcm = malloc(2 * frame * channels);
         try {
             if (packet != null) {
                 data = malloc(StrictMath.max(1, packet.length));
@@ -462,8 +463,8 @@ public final class OracleSession {
             }
             int n = (int) call("opus_decode", st, data, packet == null ? 0 : packet.length, pcm, frame, fec ? 1 : 0);
             if (n > 0) {
-                byte[] b = memory.readBytes(pcm, 2 * n);
-                for (int i = 0; i < n; i++) {
+                byte[] b = memory.readBytes(pcm, 2 * n * channels);
+                for (int i = 0; i < n * channels; i++) {
                     out[i] = (short) ((b[2 * i] & 0xFF) | (b[2 * i + 1] << 8));
                 }
             }

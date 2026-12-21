@@ -50,7 +50,7 @@ class RecipeTest {
         }
 
         @Test
-        @DisplayName("given packets, a stereo input, appends and drops, and fractional frame durations")
+        @DisplayName("given packets, a stereo input and output, appends and drops, and fractional frame durations")
         void inputs() throws IOException {
             Recipe r = Recipe.parse("t", """
                     signal = spike seed=1
@@ -58,11 +58,13 @@ class RecipeTest {
                     encoder.frame_ms = 2.5
                     encoder.append = 3:5 4:-2
                     decoder.rate = 16000
+                    decoder.channels = 2
                     decoder.packet = 7 9a02c1
                     decoder.packet = 9 00
                     decode = plain
                     """);
             assertEquals("noise seed=2", r.rightSignal());
+            assertEquals(2, r.decoderChannels());
             assertEquals(25, r.frameTenths());
             assertEquals(40, r.frameSamples(16000));
             assertEquals("2.5", r.frameMsText());
@@ -72,12 +74,13 @@ class RecipeTest {
                     List.of(r.decoderPackets().get(7)[0], r.decoderPackets().get(7)[1], r.decoderPackets().get(7)[2]));
             Recipe plain = Recipe.parse("t", "signal = speech\ndecoder.rate = 16000\ndecode = plain\n");
             assertEquals("", plain.rightSignal());
+            assertEquals(1, plain.decoderChannels());
             assertEquals("60", plain.frameMsText());
             assertEquals(960, plain.frameSamples(16000));
         }
 
         @Test
-        @DisplayName("refuses frame durations opus_encode does not take and malformed given packets")
+        @DisplayName("refuses frame durations opus_encode does not take, malformed given packets and channels")
         void refusesInputs() {
             String base = "signal = speech\ndecoder.rate = 16000\ndecode = plain\n";
             assertThrows(IOException.class, () -> Recipe.parse("t", base + "encoder.frame_ms = 3\n"));
@@ -86,6 +89,9 @@ class RecipeTest {
             assertThrows(IOException.class, () -> Recipe.parse("t", base + "decoder.packet = 1\n"));
             assertThrows(IOException.class,
                     () -> Recipe.parse("t", base + "decoder.packet = 1 00\ndecoder.packet = 1 01\n"));
+            assertThrows(IOException.class, () -> Recipe.parse("t", base + "decoder.channels = 3\n"));
+            assertThrows(IOException.class,
+                    () -> Recipe.parse("t", base + "decoder.channels = 2\ndecoder.channels = 2\n"));
         }
 
         @Test

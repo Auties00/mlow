@@ -246,11 +246,10 @@ After the frame's parameters (redundant frames included), with `row = low + 2 ty
 
 ## Two coded channels
 
-TOC bit 0 announces a second coded channel. The reference codec then decodes both channels from the same range
-decoder one after the other, applies the consumption check to the second only, keeps a second channel decoder
-(whose state is copied from the first when a two-channel packet follows a one-channel one), and for mono output
-averages the two 16-bit outputs as `(a + b + 1) >> 1`. WhatsApp's encoder configuration never produces such
-packets; the reference implementation refuses them as unsupported.
+TOC bit 0 announces a second coded channel: after the first channel's parameters (its redundant frames, its frames
+and their high-band indices), the same range decoder holds the second channel's, in the same layout, parsed with the
+second channel decoder's prediction state. The consumption check applies to the second channel only. `frame.md` gives
+the channel decoders and the output.
 
 ## Edge cases
 

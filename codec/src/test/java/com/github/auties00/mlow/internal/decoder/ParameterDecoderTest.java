@@ -74,6 +74,66 @@ class ParameterDecoderTest {
     }
 
     @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"stereo-wb16k", "stereo-wb16k-mono", "stereo-swb48k", "stereo-swb48k-mono", "stereo-gaps",
+            "stereo-pf-m7", "stereo-switch-celt"})
+    @DisplayName("final range of every packet of two coded channels: the second channel's parameters after the first's")
+    void stereoFinalRange(String recipe) throws Exception {
+        var stream = FixtureStream.load(recipe);
+        var offsets = new int[PacketParser.MAX_FRAMES];
+        var sizes = new int[PacketParser.MAX_FRAMES];
+        var checked = 0;
+        for (var pass : stream.passes().values()) {
+            var first = new ParameterDecoder.State();
+            var second = new ParameterDecoder.State();
+            var parser = new FrameParser();
+            var toc = new Toc();
+            var ec = new RangeDecoder();
+            // The coded channels of the last frame decoded, as the first channel decoder keeps them.
+            var lastStereo = false;
+            for (var out : pass.outputs()) {
+                if (out.lost() && !out.recovered()) {
+                    continue;
+                }
+                var packet = stream.packets().get(out.recovered() ? out.packet() + 1 : out.packet());
+                if (MlowToc.isCelt(packet[0])) {
+                    // An MLow frame after CELT starts from reset channel decoders.
+                    first = new ParameterDecoder.State();
+                    second = new ParameterDecoder.State();
+                    lastStereo = false;
+                    continue;
+                }
+                var count = PacketParser.parse(packet, 0, packet.length, offsets, sizes);
+                assertTrue(count == 1, "packet " + out.packet());
+                if (out.recovered()
+                        && (long) MlowToc.frameDurationMicros(packet[0]) * pass.rate() / 1000000
+                        > out.pcm().length / stream.decoderChannels()) {
+                    continue;
+                }
+                if (sizes[0] - 1 <= 1) {
+                    continue;
+                }
+                ec.init(packet, offsets[0] + 1, sizes[0] - 1);
+                toc.read(packet[offsets[0]] & 0xFF);
+                if (out.recovered() && !toc.redundancy) {
+                    continue;
+                }
+                if (toc.stereo && !lastStereo) {
+                    second.copyFrom(first);
+                }
+                parser.parse(first, ec, toc, out.recovered(), !toc.stereo);
+                if (toc.stereo) {
+                    parser.parse(second, ec, toc, out.recovered(), true);
+                    checked++;
+                }
+                lastStereo = toc.stereo;
+                assertTrue(parser.consumed, pass.name() + " packet " + out.packet() + " not consumed exactly");
+                assertEquals(out.finalRange(), ec.rng, pass.rate() + " " + pass.name() + " packet " + out.packet());
+            }
+        }
+        assertTrue(checked > 0, "no packet of two coded channels");
+    }
+
+    @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"wb16k-speech-dtx", "lr8k-speech-dtx", "swb48k-speech-dtx"})
     @DisplayName("the range decoder starts on the payload the module gives it")
     void payload(String recipe) throws Exception {

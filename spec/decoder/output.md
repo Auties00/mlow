@@ -107,12 +107,14 @@ The packet layer (`frame.md`, `celt.md`) works on floats:
 
 1. The packet's float buffer is cleared; MLow frames add their 16-bit samples as `y = (float) s * 2^-15 + y`; CELT
    frames write their floats; transitions cross-fade (`celt.md`).
-2. After a packet whose mode is CELT, libopus's `opus_pcm_soft_clip` (mono) runs on the packet's samples with its
-   one-value memory: clamp to `[-2, 2]`; continue the previous packet's curve `x = (a * x) * x + x` while `a * x < 0`;
+2. After a packet whose mode is CELT, libopus's `opus_pcm_soft_clip` runs on the packet's samples: every sample is
+   clamped to `[-2, 2]`, then each output channel's samples (every `c`-th float, interleaved) run with that
+   channel's one-value memory: continue the previous packet's curve `x = (a * x) * x + x` while `a * x < 0`;
    then for each excursion beyond `+-1`, `a = (maxval - 1) / (maxval * maxval)`, `a = (a * 0x1.01b2b2p-22) + a`
    (libopus's `a += a * 2.4e-7`), negated for a positive peak, applied as `x = ((a * x) * x) + x` over the
    zero-crossing-bounded run, with libopus's correction of a run that starts at the packet's start; the memory keeps
-   the last `a` (0 when no sample exceeded `+-1`). After an MLow packet the memory is cleared and nothing is clipped.
+   the last `a` (0 when no sample exceeded `+-1`). After an MLow packet every channel's memory is cleared and nothing
+   is clipped.
    Concealment and recovery calls neither clip nor clear it.
 3. Each sample: `v = x * 32768; v = v > -32768 ? v : -32768; v = v < 32767 ? v : 32767; s = lrintf(v)` (round half
    to even; NaN gives -32768).

@@ -15,15 +15,16 @@ import java.util.List;
 
 /**
  * Decodes streams the encoder made from the training signal (60 and 120 ms frames, low and high bitrates, in-band FEC
- * on, DTX), with a lost packet in every seven, concealed or recovered from the next packet's redundancy in turn, at 16
- * and 48 kHz output, with and without the postfilter, through the array methods and the pull methods.
+ * on, DTX, and two coded channels from the signal's samples taken as stereo), with a lost packet in every seven,
+ * concealed or recovered from the next packet's redundancy in turn, at 16 and 48 kHz output, mono and stereo, with and
+ * without the postfilter, through the array methods and the pull methods.
  */
 public final class DecodeWorkload {
     private final List<byte[][]> streams = new ArrayList<>();
     private final MlowDecoder[] decoders;
     private final MlowDecoder pulled;
-    private final short[] pcm = new short[5760];
-    private final float[] floats = new float[5760];
+    private final short[] pcm = new short[2 * 5760];
+    private final float[] floats = new float[2 * 5760];
     private long decoded;
     private long concealed;
     private long recovered;
@@ -40,11 +41,14 @@ public final class DecodeWorkload {
                 MlowEncoderOptions.builder().bitrate(24000).inbandFec(true).packetLossPercent(10).build(),
                 MlowEncoderOptions.builder().frameDurationMillis(120).bitrate(9000).inbandFec(true)
                         .packetLossPercent(20).build(),
-                MlowEncoderOptions.builder().frameDurationMillis(120).bitrate(32000).build()};
+                MlowEncoderOptions.builder().frameDurationMillis(120).bitrate(32000).build(),
+                MlowEncoderOptions.builder().channels(2).frameDurationMillis(20).bitrate(32000).inbandFec(true)
+                        .packetLossPercent(10).build()};
         var packet = new byte[MlowEncoder.maxPacketBytes()];
         for (var options : settings) {
             var encoder = new MlowEncoder(options);
-            var frame = encoder.frameSize();
+            // interleaved samples per frame
+            var frame = encoder.frameSize() * options.channels();
             var packets = new ArrayList<byte[]>();
             for (var at = 0; at + frame <= TrainingSignal.LENGTH; at += frame) {
                 var result = encoder.encode(input, at, packet, 0, packet.length);
@@ -55,7 +59,8 @@ public final class DecodeWorkload {
         decoders = new MlowDecoder[] {
                 new MlowDecoder(),
                 new MlowDecoder(MlowDecoderOptions.builder().sampleRate(48000).build()),
-                new MlowDecoder(MlowDecoderOptions.builder().postfilterMode(0).build())};
+                new MlowDecoder(MlowDecoderOptions.builder().postfilterMode(0).build()),
+                new MlowDecoder(MlowDecoderOptions.builder().channels(2).build())};
         pulled = new MlowDecoder(MlowDecoderOptions.builder().sampleRate(48000).build());
     }
 

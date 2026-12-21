@@ -1,0 +1,14 @@
+# Stereo MLow in the 32 kHz layout in 10 ms frames, decoded by mono decoders: 48 kHz stereo input (speech and tones),
+# two coded channels forced (4022 = 2), DTX, the bitrate moved across the switches between one and two coded
+# channels; decoded at 48 and 16 kHz to mono, plain and concealed
+signal = speech seed=37 seconds=3
+signal.right = tones seed=38 seconds=3
+encoder.rate = 48000
+encoder.frame_ms = 10
+encoder.ctl = 4024=3001 4022=2 4050=1 4076=1 4012=0 4010=3 4002=30000 4016=1
+encoder.schedule = 100:4002=10000 150:4002=23000 200:4002=34000
+decoder.rate = 48000
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 9 4

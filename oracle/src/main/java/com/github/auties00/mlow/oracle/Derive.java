@@ -621,7 +621,8 @@ public final class Derive {
         w.text(Fixture.META, "recipe=" + r.name() + "\nrecipe_sha256=" + r.sha256() + "\nsignal=" + r.signal()
                 + (channels == 2 ? "\nsignal.right=" + r.rightSignal() : "")
                 + "\nencoder.rate=" + r.encoderRate() + "\nencoder.frame_ms=" + r.frameMsText()
-                + (r.maxBytes() != 4000 ? "\nencoder.max_bytes=" + r.maxBytes() : "") + "\ninput_sha256="
+                + (r.maxBytes() != 4000 ? "\nencoder.max_bytes=" + r.maxBytes() : "")
+                + (r.decoderChannels() != 1 ? "\ndecoder.channels=" + r.decoderChannels() : "") + "\ninput_sha256="
                 + inputSha + "\n");
         for (int i = 0; i < r.probes().size(); i++) {
             w.record(Fixture.PROBE_DEF, new Fixture.Body().u16(i)
@@ -707,13 +708,14 @@ public final class Derive {
         for (int rate : r.decoderRates()) {
             int out = r.frameSamples(rate);
             int max = rate * 120 / 1000 * StrictMath.max(1, r.frameTenths() / 1200 + 1);
-            short[] pcm = new short[max];
+            int outChannels = r.decoderChannels();
+            short[] pcm = new short[max * outChannels];
             for (Recipe.Pass pass : r.passes()) {
                 w.text(Fixture.SECTION, "decode " + rate + " " + pass.name());
                 probes.section(r.probeSections().contains("all-decodes")
                         || (firstPass && r.probeSections().contains("first-decode")));
                 firstPass = false;
-                int dec = s.decoderCreate(rate, 1);
+                int dec = s.decoderCreate(rate, outChannels);
                 for (int[] c : r.decoderCtl()) {
                     int ret = s.decoderCtl(dec, c[0], c[1]);
                     if (ret != 0) {
@@ -729,22 +731,22 @@ public final class Derive {
                         flags = 1;
                         if (pass.mode().equals("gaps")) {
                             int tenths = pass.spans()[losses++ % pass.spans().length];
-                            n = s.decode(dec, null, rate * tenths / 10000, false, pcm);
+                            n = s.decode(dec, null, rate * tenths / 10000, false, outChannels, pcm);
                         } else if (pass.mode().equals("fec") && p + 1 < count && !pass.lost(p + 1)) {
                             flags |= 2;
-                            n = s.decode(dec, packets.get(p + 1), out, true, pcm);
+                            n = s.decode(dec, packets.get(p + 1), out, true, outChannels, pcm);
                         } else {
-                            n = s.decode(dec, null, out, false, pcm);
+                            n = s.decode(dec, null, out, false, outChannels, pcm);
                         }
                     } else {
-                        n = s.decode(dec, packets.get(p), max, false, pcm);
+                        n = s.decode(dec, packets.get(p), max, false, outChannels, pcm);
                     }
                     if (n < 0) {
                         throw new IOException(r.name() + ": opus_decode returned " + n + " at packet " + p + " in "
                                 + rate + " " + pass.name());
                     }
                     w.record(Fixture.DEC_PCM, new Fixture.Body().i32(p).i32(n).u8(flags)
-                            .s16(pcm, StrictMath.max(0, n)).build());
+                            .s16(pcm, StrictMath.max(0, n) * outChannels).build());
                     w.record(Fixture.DEC_RANGE, new Fixture.Body().i32(p).i32(s.decoderGet(dec, GET_FINAL_RANGE))
                             .build());
                     decoded += StrictMath.max(0, n);

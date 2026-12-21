@@ -38,7 +38,8 @@ what the function does.
 opus_decode 7819 ─ s16 output: lrintf(clamp(x * 32768, -32768, 32767)) of the float from decode_native
 └ opus_decode_native 7817 ─ packet parse 7798 (MLow TOC 7799/7708, frame count 7800)
   └ opus_decode_frame 7801 ─ MLow frames to 7787, CELT frames to 7789, both plus opus_smooth_fade 7802 at a switch
-    ├ mlow_decode 7787 ─ rate checks, TOC 7708, neural mode, TOC bit 0 = two channel instances
+    ├ mlow_decode 7787 ─ rate checks, TOC 7708, neural mode, TOC bit 0 = two channel instances (90220 bytes each,
+    │   the second copied from the first after a one-channel frame; mono output averages them, stereo interleaves)
     │ └ mlow_decode_frame 7782 (12,009 instructions; sep 10471, 8,848)
     │   ├ range decoder: ec_dec_init 7593, ec_dec_normalize 7594, ec_dec_update 7595
     │   │   mlow_dec_cdf_symbol 7643, mlow_dec_bounded_symbol 7701
@@ -69,7 +70,9 @@ opus_encode 7850 ─ s16 to float * 2^-15
 └ opus_encode_native_smpl 7836 ─ libopus's opus_encode_native with MLow in SILK's place:
   │   tonality analysis 7768 at complexity >= 7 (its activity flag reaches the voice detector),
   │   mode decision, no input high-pass for the VOIP application in MLow mode, float to s16
-  └ mlow_encode 7726 ─ checks, mono/stereo split, then:
+  └ mlow_encode 7726 ─ checks, mono/stereo split (two channel states of 50336 bytes, the second copied from the
+    │   first after a one-channel packet; mlow_stereo_narrow 7727 and mlow_stereo_widen 7728 at the switches), then
+    │   for each coded channel:
     ├ 7642 the voice detector (filter bank 7641/15876, lin2log 7572, sigm_Q15 7574), hangover, DTX schedule
     ├ 7725 rate split
     ├ 7720 the frame encoder: input to float, band split 7711 (32 kHz layout), per frame: LPC analysis

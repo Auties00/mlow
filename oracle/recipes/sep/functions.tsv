@@ -129,6 +129,8 @@ index	role	area	confidence	evidence
 10483	celt_enc_7724	celt-enc	low	dynamic call-count vector over the traced scenarios matches nov 7724
 10484	mlow_rate_control	rate	low	dynamic call-count vector over the traced scenarios matches nov 7725
 10485	mlow_encode	mlow-enc	high	dynamic call-count vector over the traced scenarios matches nov 7726
+10486	mlow_stereo_narrow	mlow-enc	high	called by mlow_encode for two coded channels between 14001 and 17999 bit/s: per channel, l w + (1 - w) r with w from 1 to 1/2 (left) or 0 to 1/2 (right); traced on the stereo fixtures
+10487	mlow_stereo_widen	mlow-enc	high	called by mlow_encode on the return to two coded channels above 22000 bit/s: per channel, l w + (1 - w) r with w from 1/2 to 1 (left) or 1/2 to 0 (right); traced on the stereo fixtures
 10488	mlow_highband_split	highband	low	dynamic call-count vector over the traced scenarios matches nov 7711
 10489	mlow_highband_synthesis	highband	low	dynamic call-count vector over the traced scenarios matches nov 7712
 10490	mlow_init_table_a	mlow-init	low	dynamic call-count vector over the traced scenarios matches nov 7645

@@ -1,0 +1,17 @@
+# Postfilter mode 7 with two coded channels: 48 kHz stereo input in the 32 kHz layout, 20 ms, two coded channels
+# forced (4022 = 2), in-band FEC at a fixed 4500 bit/s per channel, so that the channels' measured bitrates differ by
+# their redundancy and straddle mode 7's thresholds (on below 13250 bit/s, off above 14250), the bitrate moved through
+# the low-bitrate layout and across the switches between one and two coded channels; decoded by stereo decoders at
+# 48 and 16 kHz with mode 7, plain and concealed
+signal = speech seed=41 seconds=6
+signal.right = speech seed=42 seconds=6
+encoder.rate = 48000
+encoder.frame_ms = 20
+encoder.ctl = 4024=3001 4022=2 4050=1 4076=1 4012=1 4014=10 4082=4500 4010=9 4002=22000 4016=0
+encoder.schedule = 60:4002=24000 100:4002=20000 140:4002=23000 180:4002=13000 210:4002=21000 250:4002=25000
+decoder.rate = 48000
+decoder.rate = 16000
+decoder.channels = 2
+decoder.ctl = 4050=1 4058=7 4096=13250 4098=1000
+decode = plain
+decode = every 6 2

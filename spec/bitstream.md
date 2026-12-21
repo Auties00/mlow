@@ -116,8 +116,8 @@ An MLow payload holds, in order:
    end of the payload are a 5 ms CELT frame. It never writes one; other encoders of the packet
    layer may. A payload that carries one is never consumed exactly, so its MLow frames decode to silence.
 
-A second coded channel (TOC bit 0) is decoded after the first from the same range decoder. The reference
-implementation refuses such packets.
+A second coded channel (TOC bit 0) follows the first in the same range coder, with its own redundant frames and
+frames in the same layout (`decoder/frame.md`, `encoder/frame.md`).
 
 ### Consumption
 

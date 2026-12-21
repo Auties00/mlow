@@ -16,9 +16,26 @@ final class ExcitationStage implements FrameEncoder.Subframes {
      */
     private static final long[] ZOBRIST = zobrist();
 
-    final SubframeState state = new SubframeState(ZOBRIST);
+    final SubframeState state;
     private final SubframeEncoder encoder = new SubframeEncoder();
     private final SubframeInputs in = new SubframeInputs();
+
+    /**
+     * Creates the subframe encoder of a first (or only) coded channel.
+     */
+    ExcitationStage() {
+        state = new SubframeState(ZOBRIST);
+    }
+
+    /**
+     * Creates the subframe encoder of a second coded channel, which borrows the first's noise-feedback buffer once
+     * its state is copied from the first's ({@link SubframeState#borrow()}).
+     *
+     * @param first the first coded channel's subframe encoder
+     */
+    ExcitationStage(ExcitationStage first) {
+        state = new SubframeState(ZOBRIST, first.state);
+    }
 
     @Override
     public void encode(FrameEncoder f, EncoderControl c, Vad vad, int frame, boolean continues) {

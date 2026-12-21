@@ -7,8 +7,8 @@ transitions.
 
 ## Decoder calls
 
-A decoder is created for one output rate `fo` (8, 16, 24 or 48 kHz) with two settings, the postfilter mode (request
-4058, `postfilter.md`) and the cutoff (request 4074, `highband.md`). It answers three calls, those of libopus's
+A decoder is created for one output rate `fo` (8, 16, 24 or 48 kHz) and one or two output channels `c` with two
+settings, the postfilter mode (request 4058, `postfilter.md`) and the cutoff (request 4074, `highband.md`). It answers three calls, those of libopus's
 `opus_decode` with MLow in SILK's place:
 
 - **decode(packet)**: decodes the packet's frames; returns the packet's duration at `fo`.
@@ -16,7 +16,8 @@ A decoder is created for one output rate `fo` (8, 16, 24 or 48 kHz) with two set
 - **recover(next packet, n)**: produces `n` samples for a lost span from the next packet's in-band redundancy
   (libopus's `decode_fec`).
 
-The decoder's output is mono 16-bit PCM (or those samples times `2^-15` as floats).
+The decoder's output is 16-bit PCM of `c` channels, interleaved (or those samples times `2^-15` as floats); sizes are
+in samples per channel.
 
 ## The packet layer
 
@@ -26,10 +27,9 @@ The decoder's output is mono 16-bit PCM (or those samples times `2^-15` as float
    before anything is decoded.
 2. **Duration**: the frame count times the duration the first byte gives must not exceed 120 ms.
 3. **Checks of an MLow packet**, before any frame is decoded: no frame's TOC may announce several frames (bits 7 and
-   1 both set); and for each frame of more than one payload byte, its TOC must be an MLow byte (below `0xC0`), its
-   frame duration must not exceed the first byte's, and it must have one coded channel (two coded channels are
-   refused as unsupported, `parameters.md`). A frame of at most one payload byte is concealed, and nothing else of
-   its TOC is read.
+   1 both set); and for each frame of more than one payload byte, its TOC must be an MLow byte (below `0xC0`) and its
+   frame duration must not exceed the first byte's. A frame of at most one payload byte is concealed, and nothing
+   else of its TOC is read.
 4. **Frames.** Each frame takes one slot of the first byte's duration in the output; a shorter frame is padded
    with silence. An MLow frame of more than one payload byte is decoded (below); one of at most one byte is
    concealed for the slot.
@@ -46,8 +46,10 @@ packet's frame duration)`, in the previous frame's mode (CELT after a redundancy
 - before any frame was decoded, the call writes silence and changes nothing;
 - above 20 ms, the call is split into 20 ms calls;
 - between 10 and 20 ms, 10 ms is concealed (the call returns 10 ms);
-- MLow at most 10 ms: the request is passed whole to the MLow decoder, which gives silence below 10 ms; exactly
-  5 ms is concealed as 10 ms of which the first half is kept.
+- MLow at most 10 ms: the request is passed whole to the MLow decoder, which gives silence below 10 ms, except that
+  a request of exactly `c` times 5 ms (5 ms for mono output, 10 ms for stereo) is passed as twice that, of which the
+  first half is kept: mono output conceals 5 ms as 10 ms, stereo output 10 ms as 20 ms, and a 5 ms span of stereo
+  output is silence. (A recovery that turns into a concealment, below, asks for the frame's duration itself.)
 
 ### Recovering a span
 
@@ -57,7 +59,7 @@ packet's frame duration)`, in the previous frame's mode (CELT after a redundancy
 2. When the next packet is CELT, when `n` is shorter than its frame duration, or when the last decoded packet was
    CELT, the whole span is concealed.
 3. Its first frame must not announce several frames; if its payload is more than one byte and it carries the
-   redundancy flag, its TOC must be an MLow byte with one coded channel and a frame duration not above the packet's.
+   redundancy flag, its TOC must be an MLow byte with a frame duration not above the packet's.
 4. The first `n - d` samples (`d` the packet's frame duration) are concealed, then the last `d` are decoded from the
    first frame in recovery mode: from its redundant frames when it has the redundancy flag
    (`concealment.md`), otherwise as a concealment of `d`.
@@ -67,7 +69,8 @@ packet's frame duration)`, in the previous frame's mode (CELT after a redundancy
 - An MLow frame after a CELT frame starts from a reset MLow decoder (every field to its initial value; the two
   settings are kept).
 - After an MLow frame decoded normally, the rest of its payload may hold a CELT redundancy frame (`celt.md`).
-- The MLow frame's 16-bit samples are added to the packet's float buffer as `s * 2^-15`.
+- The MLow frame's 16-bit samples, in the output channels (below), are added to the packet's float buffer as
+  `s * 2^-15`.
 
 ## The MLow decoder
 
@@ -141,6 +144,32 @@ Then from the TOC: the LPC postfilter gate (`postfilter.md`), the neural gate (`
    added at the start with saturation, and the internal rate is remembered.
 
 The call returns `F N fo / 16000` samples.
+
+### Two coded channels
+
+TOC bit 0 announces a second coded channel. The MLow decoder holds two channel decoders, each with the whole state
+above; the second one runs only for frames of two coded channels. One call (`mlow_decode`) of a frame whose coded
+channels are `k` (the TOC's for a payload; for a concealment, and for a recovery without the redundancy flag,
+`lastToc`'s, the last decoded frame's):
+
+1. With postfilter mode 7, the first channel's neural gate is evaluated (`highband.md`); when that changes the
+   gate, the new value is written to the second channel's gate too.
+2. When `k = 2` and the first channel's `lastToc` has one coded channel (the frame before had one, or none was
+   decoded), the second channel decoder becomes a copy of the first's whole state. When `k = 1` after a frame of two,
+   the second channel decoder keeps its state (only its neural concealment's state, which no WhatsApp setting
+   reaches, is cleared).
+3. The first channel's frame is decoded (the call above, without step 1's evaluation, which it makes again inside),
+   then with `k = 2` the second channel's from the same range decoder, which continues where the first left off.
+   Only the second channel's payload is checked for consumption; the first's always passes. A payload parses
+   before any synthesis, so the order of the two parses and the two syntheses is free.
+4. The output channels:
+   - mono output of `k = 2`: `(a + b + 1) / 2` of the two channels' 16-bit samples `a` and `b`, the quotient
+     truncated toward zero (C's integer division, not a shift);
+   - stereo output: `k = 2` gives the first channel on the left and the second on the right; `k = 1` gives the one
+     channel on both sides.
+
+The two frames' redundancy (in-band FEC) is each channel's own: in a recovery each channel decodes its own redundant
+frames.
 
 ## Edge cases
 

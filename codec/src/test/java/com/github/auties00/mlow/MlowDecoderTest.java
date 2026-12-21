@@ -40,20 +40,23 @@ class MlowDecoderTest {
 
     private static void arrayPass(String recipe, String passName, boolean floats, MlowDecoderOptions options)
             throws Exception {
-        var stream = FixtureStream.load(recipe);
+        var stream = MlowEncoderTest.fixture(recipe);
+        // The fixture's decoders give the output channels.
+        options = options.toBuilder().channels(stream.decoderChannels()).build();
+        var channels = options.channels();
         var pass = stream.passes().get(options.sampleRate() + " " + passName);
         assertTrue(pass != null, recipe + " has no pass " + options.sampleRate() + " " + passName);
         var decoder = new MlowDecoder(options);
-        var span = pass.outputs().getFirst().pcm().length;
-        var shorts = new short[5760];
-        var pcm = new float[5760];
+        var span = pass.outputs().getFirst().pcm().length / channels;
+        var shorts = new short[5760 * channels];
+        var pcm = new float[5760 * channels];
         for (var p = 0; p < stream.packets().size(); p++) {
             var want = pass.outputs().get(p).pcm();
             int n;
             var output = pass.outputs().get(p);
             if (output.lost()) {
                 // A loss can span less than a packet.
-                span = want.length;
+                span = want.length / channels;
                 if (output.recovered()) {
                     var next = stream.packets().get(p + 1);
                     n = floats ? decoder.recover(next, 0, next.length, pcm, 0, span)
@@ -66,8 +69,8 @@ class MlowDecoderTest {
                 n = floats ? decoder.decode(packet, 0, packet.length, pcm, 0)
                         : decoder.decode(packet, 0, packet.length, shorts, 0);
             }
-            assertEquals(want.length, n, recipe + " packet " + p);
-            for (var i = 0; i < n; i++) {
+            assertEquals(want.length, n * channels, recipe + " packet " + p);
+            for (var i = 0; i < want.length; i++) {
                 if (floats) {
                     assertEquals(Float.floatToRawIntBits(want[i] * 0x1p-15f), Float.floatToRawIntBits(pcm[i]),
                             recipe + " packet " + p + " sample " + i);
@@ -299,6 +302,22 @@ class MlowDecoderTest {
             arrayPass(f[0], "every 7 3", true, options);
             if (f[0].endsWith("wrap")) {
                 arrayPass(f[0], "gaps 7 3 2.5,7.5,20,5,12.5", false, options);
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"stereo-wb16k", "stereo-wb16k-mono", "stereo-swb48k", "stereo-swb48k-mono",
+                "stereo-celt", "stereo-switch-celt", "stereo-pf-m7", "stereo-gaps"})
+        @DisplayName("two coded MLow channels, mono and stereo output: every pass, 16-bit and float")
+        void stereo(String recipe) throws Exception {
+            var options = recipe.endsWith("-m7")
+                    ? MlowDecoderOptions.builder().postfilterMode(7).neuralBitrate(13250).neuralMargin(1000)
+                    : MlowDecoderOptions.builder();
+            for (var key : MlowEncoderTest.fixture(recipe).passes().keySet()) {
+                var space = key.indexOf(' ');
+                var rate = Integer.parseInt(key.substring(0, space));
+                arrayPass(recipe, key.substring(space + 1), false, options.sampleRate(rate).build());
+                arrayPass(recipe, key.substring(space + 1), true, options.sampleRate(rate).build());
             }
         }
 
@@ -554,11 +573,18 @@ class MlowDecoderTest {
         }
 
         @Test
-        @DisplayName("two coded MLow channels are Unsupported")
-        void unsupported() {
-            var decoder = new MlowDecoder();
-            var pcm = new short[1920];
-            assertThrows(MediaException.Unsupported.class, () -> decoder.decode(new byte[]{0x51, 1, 2}, 0, 3, pcm, 0));
+        @DisplayName("a packet of two coded MLow channels decodes, to mono and to stereo")
+        void twoChannels() throws Exception {
+            var packet = MlowEncoderTest.fixture("stereo-wb16k").packets().getFirst();
+            assertEquals(2, MlowToc.channels(packet[0]));
+            var mono = new short[1920];
+            assertEquals(320, new MlowDecoder().decode(packet, 0, packet.length, mono, 0));
+            var stereo = new short[3840];
+            assertEquals(320, new MlowDecoder(MlowDecoderOptions.builder().channels(2).build())
+                    .decode(packet, 0, packet.length, stereo, 0));
+            for (var i = 0; i < 320; i++) {
+                assertEquals((short) ((stereo[2 * i] + stereo[2 * i + 1] + 1) / 2), mono[i], "sample " + i);
+            }
         }
 
         @Test
@@ -721,8 +747,19 @@ class MlowDecoderTest {
         var celt = FixtureStream.load("redundancy-celt-spike").packets().toArray(new byte[0][]);
         var celtDecoders = new MlowDecoder[]{new MlowDecoder(),
                 new MlowDecoder(MlowDecoderOptions.builder().sampleRate(48000).build())};
-        var pcm = new short[5760];
-        var floats = new float[5760];
+        // Two coded channels into stereo and mono output, with the switches between one and two, and stereo CELT.
+        var stereo = FixtureStream.load("stereo-switch-celt").packets().toArray(new byte[0][]);
+        var stereoDecoders = new MlowDecoder[]{
+                new MlowDecoder(MlowDecoderOptions.builder().sampleRate(48000).channels(2).build()),
+                new MlowDecoder(MlowDecoderOptions.builder().channels(2).postfilterMode(7).build()),
+                new MlowDecoder(MlowDecoderOptions.builder().sampleRate(24000).build())};
+        var stereoPulled = new MlowDecoder(MlowDecoderOptions.builder().channels(2).build());
+        var stereoWrapped = new Packet[stereo.length];
+        for (var p = 0; p < stereo.length; p++) {
+            stereoWrapped[p] = new Packet(0, stereo[p], 0, 0, Packet.UNKNOWN_DURATION, true);
+        }
+        var pcm = new short[2 * 5760];
+        var floats = new float[2 * 5760];
         var wrapped = new Packet[packets.length];
         for (var p = 0; p < packets.length; p++) {
             wrapped[p] = new Packet(0, packets[p], 0, 0, Packet.UNKNOWN_DURATION, true);
@@ -761,6 +798,26 @@ class MlowDecoderTest {
                         } else {
                             decoder.decode(celt[p], 0, celt[p].length, floats, 0);
                         }
+                    }
+                }
+                for (var p = 0; p + 1 < stereo.length; p++) {
+                    for (var decoder : stereoDecoders) {
+                        var span = decoder.sampleRate() * 20 / 1000;
+                        if (p % 7 == 3) {
+                            decoder.recover(stereo[p + 1], 0, stereo[p + 1].length, pcm, 0, span);
+                        } else if (p % 7 == 5) {
+                            decoder.conceal(floats, 0, span / 2);
+                        } else {
+                            decoder.decode(stereo[p], 0, stereo[p].length, pcm, 0);
+                        }
+                    }
+                    if (p % 7 == 4) {
+                        stereoPulled.conceal(320);
+                    } else {
+                        stereoPulled.decode(stereoWrapped[p]);
+                    }
+                    while (stereoPulled.poll() != null) {
+                        continue;
                     }
                 }
                 for (var p = 0; p + 1 < wide.length; p++) {

@@ -9,15 +9,15 @@ reference for MLow's behavior. Contributors start at `CONTRIBUTING.md`; the prov
 ## Scope
 
 - **Decoder** (`MlowDecoder`): every packet an MLow stream carries: MLow frames of the 16 kHz layout (wideband and
-  low rate) and of the 32 kHz layout (with the high band), CELT frames, and the Opus layer's switches between them
-  (cross-fade, redundancy frames both ways); MLow frames of 10, 20, 60 and 120 ms; concealment, recovery from in-band
-  FEC, DTX and comfort noise; the LPC postfilter modes 0 to 7 and the high band's cutoff as options; 8, 16, 24 and
-  48 kHz output, 16-bit or float.
-- **Encoder** (`MlowEncoder`): mono input at 8, 12, 16, 24 or 48 kHz (24 and 48 kHz coded in the 32 kHz layout) in
-  10, 20, 60 or 120 ms frames, MLow packets only (the bitrate ceiling of 51000 bit/s keeps the Opus layer's mode
-  decision on MLow), with each frame's voice activity and DTX
-  outcome, and the settings WhatsApp sends during a call (bitrate, complexity, in-band FEC, packet loss, DTX and its
-  hangover, the voice detector's tuning, subframe importance).
+  low rate) and of the 32 kHz layout (with the high band), of one or two coded channels, CELT frames, and the Opus
+  layer's switches between them (cross-fade, redundancy frames both ways); MLow frames of 10, 20, 60 and 120 ms;
+  concealment, recovery from in-band FEC, DTX and comfort noise; the LPC postfilter modes 0 to 7 and the high band's
+  cutoff as options; 8, 16, 24 and 48 kHz output, mono or stereo, 16-bit or float.
+- **Encoder** (`MlowEncoder`): mono or stereo input at 8, 12, 16, 24 or 48 kHz (24 and 48 kHz coded in the 32 kHz
+  layout; stereo coded as two MLow channels, or their mix at low bitrates) in 10, 20, 60 or 120 ms frames, MLow
+  packets only (the bitrate ceiling of 51000 bit/s keeps the Opus layer's mode decision on MLow), with each frame's
+  voice activity and DTX outcome, and the settings WhatsApp sends during a call (bitrate, complexity, in-band FEC,
+  packet loss, DTX and its hangover, the voice detector's tuning, subframe importance).
 - **Packets** (`MlowPackets`, `MlowToc`, `MlowMode`): the TOC and frame helpers over plain arrays.
 - **AOT** (`MlowTraining`): training workloads for an application's JDK ahead-of-time cache, through `smalt-aot`.
 - The API is the raw codec kernel a VoIP stack consumes: no transport framing (RTP, redundancy packing), no jitter
@@ -84,18 +84,20 @@ and signatures for `mlow` and the parent pom only.
 - `internal.bitstream`: the range decoder and encoder and their shared state (copied from Smalt's libopus port), and
   `Symbols`, MLow's symbol reads.
 - `internal.decoder`: `PacketDecoder` is the module's Opus layer (MLow and CELT modes, transitions, redundancy,
-  concealment chunks, recovery, the soft clip and the 16-bit conversion); `FrameDecoder` decodes the MLow frames of
-  one channel, with `FrameParser`, `ParameterDecoder` and `FrameParameters` (a payload's parameters, parsed before any
-  state changes), `Lsf` and `Nlsf2A` (LSF to filters), `Excitation`, `Filters`, `Highpass`, `HarmonicPostfilter`,
-  `Concealment` (PLC, comfort noise, background noise), `Highband` and `Upsampler` (the 32 kHz layout), `Pffft` (the
-  LPC postfilter's transform) and `Toc`.
+  concealment chunks, recovery, the soft clip and the 16-bit conversion, in one or two output channels, and the MLow
+  call's handling of two coded channels); `FrameDecoder` decodes the MLow frames of one coded channel, with
+  `FrameParser`, `ParameterDecoder` and `FrameParameters` (a payload's parameters, parsed before any state changes),
+  `Lsf` and `Nlsf2A` (LSF to filters), `Excitation`, `Filters`, `Highpass`, `HarmonicPostfilter`, `Concealment` (PLC,
+  comfort noise, background noise), `Highband` and `Upsampler` (the 32 kHz layout), `Pffft` (the LPC postfilter's
+  transform) and `Toc`.
 - `internal.encoder`: `PacketEncoder` is the Opus layer in MLow mode (conversions, bitrate, the tonality verdict, the
   packet's finish); `EncoderControl` the module's encoder control block and rate split; `ChannelEncoder` the MLow
-  encoder of a mono stream; `FrameEncoder` the frame encoder; then the stages: `Vad`, `TonalityAnalysis` with
-  `AnalysisMlpData`, `LpcAnalysis`, `AnalysisFilters`, `SearchSetup`, `PitchAnalysis`, `Tournament`, `RateFeedback`,
-  `LsfQuantizer` with `A2Nlsf`, `HighbandAnalysis`, `ExcitationStage`, `SubframeEncoder` with `SubframeState` and
-  `SubframeInputs`, `PulseSearch`, `Correlation`, and `ParameterEncoder` with `ParameterRecord`. Decoder classes the
-  encoder reuses are public in their package (internal packages are not exported).
+  encoder (one or two coded channels, the switches between them); `FrameEncoder` the frame encoder; then the stages:
+  `Vad`, `TonalityAnalysis` with `AnalysisMlpData`, `LpcAnalysis`, `AnalysisFilters`, `SearchSetup`, `PitchAnalysis`,
+  `Tournament`, `RateFeedback`, `LsfQuantizer` with `A2Nlsf`, `HighbandAnalysis`, `ExcitationStage`, `SubframeEncoder`
+  with `SubframeState` and `SubframeInputs`, `PulseSearch`, `Correlation`, and `ParameterEncoder` with
+  `ParameterRecord`. Decoder classes the encoder reuses are public in their package (internal packages are not
+  exported).
 - `internal.celt`: Smalt's CELT decoder, copied and adapted to the module's (its libopus 1.4 decoder shape, its
   twiddles read from the module's static data, musl's `exp` and `cos`).
 - `internal.resampler`: SILK's resampler, copied from Smalt (scalar kernels only).
@@ -283,10 +285,9 @@ These follow Smalt's rules (its `CLAUDE.md`, Rules) as they apply to a pair of a
 
 Each is deliberate; lifting one starts with a fixture derived on both builds.
 
-- **Two coded channels** (TOC bit 0) of an MLow packet are refused as `Unsupported`: there is no fixture of them.
-  The module's encoder makes them from a stereo input, which the oracle's `signal.right` gives it, so a fixture
-  derived on both builds is the way to lift this. Stereo CELT packets are decoded and downmixed, checked by
-  `celt-stereo`.
+- **Stereo at 48 kHz** takes an explicit bitrate: its automatic bitrate, above 96000 bit/s, would take the Opus
+  layer to CELT. The encoder forces the coded channels to the input's (request 4022), as WhatsApp's codec does; the
+  Opus layer's own decision (4022 automatic) is not offered.
 - **CBR.** The encoder does not offer CBR padding: `sep`'s encoder refuses request 4006 = 0 (-3), so no CBR packet of
   the encoder passes the drift check. The decoder takes `nov`'s CBR packets (`multiframe-cbr`, given to both builds
   through `decoder.packet`) and packets of several frames framed by hand (`multiframe-joined`, `celt-padded`).
@@ -302,7 +303,7 @@ Each is deliberate; lifting one starts with a fixture derived on both builds.
   requests 4096 and 4098, are decoder options).
 - **RED**, the secondary encode that reads requests 4054, 4056 and 4084, is out of scope; `HighbandAnalysis` has only
   the main encoder's plain mode of the module's high-band analysis; the modes for RED are not ported.
-- **Encoder input** is mono, and float input is rounded to 16 bits as the Opus layer rounds it. The input rate is
+- **Encoder input**: float input is rounded to 16 bits as the Opus layer rounds it. The input rate and channels are
   fixed for the encoder's life.
 - **Requests the encoder API does not offer:** 4052, 4064, 4070, 4072 and 4105, which WhatsApp never sends (they stay
   at the module's defaults); 4076, fixed at 1 as WhatsApp sets it; 4036, the input bit depth (16-bit input only);

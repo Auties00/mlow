@@ -1,0 +1,16 @@
+# Stereo CELT decoded to stereo: a stereo input (speech on the left, tones on the right) at 64 kbps, CELT forced
+# (11002 = 1002), 20 ms packets, mono packets forced (4022 = 1) from packet 30 and stereo allowed again (4022 = -1000)
+# from packet 45, then a new encoder at 48 kHz input from packet 60; decoded by stereo decoders at 16 and 48 kHz,
+# plain and concealed
+signal = speech seed=7 seconds=2
+signal.right = tones seed=8 seconds=2
+encoder.frame_ms = 20
+encoder.ctl = 4010=9 4002=64000 4016=0 4050=1 11002=1002
+encoder.schedule = 30:4022=1 45:4022=-1000
+encoder.switch = 60:48000
+decoder.rate = 16000
+decoder.rate = 48000
+decoder.channels = 2
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3

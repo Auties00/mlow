@@ -84,7 +84,8 @@ class PacketEncoderTest {
         void tocs(String name) throws Exception {
             var stream = fixture(name);
             var recipe = EncoderRecipe.load(name);
-            var e = new PacketEncoder(recipe.rate(), new NoSubframes());
+            var e = new PacketEncoder(recipe.rate(), recipe.channels(), new NoSubframes(),
+                    recipe.channels() == 2 ? new NoSubframes() : null);
             recipe.apply(e);
             var input = stream.input();
             var frame = recipe.rate() * recipe.frameMs() / 1000;
@@ -92,7 +93,7 @@ class PacketEncoderTest {
             var packets = stream.packets();
             for (var p = 0; p < packets.size(); p++) {
                 recipe.applyScheduled(e, p);
-                var n = e.encode(input, p * frame, frame, out, 0, recipe.maxBytes());
+                var n = e.encode(input, p * frame * recipe.channels(), frame, out, 0, recipe.maxBytes());
                 var expected = packets.get(p);
                 assertEquals(expected[0], out[0], name + " packet " + p + " TOC");
                 assertEquals(expected.length == 1, n == 1, name + " packet " + p + " without payload");
@@ -112,7 +113,7 @@ class PacketEncoderTest {
         void packets(String name) throws Exception {
             var stream = fixture(name);
             var recipe = EncoderRecipe.load(name);
-            var e = new PacketEncoder(recipe.rate());
+            var e = new PacketEncoder(recipe.rate(), recipe.channels());
             recipe.apply(e);
             var input = stream.input();
             var frame = recipe.rate() * recipe.frameMs() / 1000;
@@ -121,7 +122,7 @@ class PacketEncoderTest {
             var ours = new ArrayList<byte[]>();
             for (var p = 0; p < packets.size(); p++) {
                 recipe.applyScheduled(e, p);
-                var n = e.encode(input, p * frame, frame, out, 0, recipe.maxBytes());
+                var n = e.encode(input, p * frame * recipe.channels(), frame, out, 0, recipe.maxBytes());
                 ours.add(Arrays.copyOf(out, n));
                 var want = packets.get(p);
                 var first = -1;
@@ -144,11 +145,13 @@ class PacketEncoderTest {
                     continue;
                 }
                 var pass = entry.getValue();
-                var decoder = new MlowDecoder(MlowDecoderOptions.builder().sampleRate(pass.rate()).build());
-                var pcm = new short[5760];
+                var channels = stream.decoderChannels();
+                var decoder = new MlowDecoder(MlowDecoderOptions.builder().sampleRate(pass.rate()).channels(channels)
+                        .build());
+                var pcm = new short[5760 * channels];
                 for (var p = 0; p < ours.size(); p++) {
                     var n = decoder.decode(ours.get(p), 0, ours.get(p).length, pcm, 0);
-                    assertArrayEquals(pass.outputs().get(p).pcm(), Arrays.copyOf(pcm, n),
+                    assertArrayEquals(pass.outputs().get(p).pcm(), Arrays.copyOf(pcm, n * channels),
                             name + " " + entry.getKey() + " packet " + p);
                 }
             }
@@ -159,31 +162,34 @@ class PacketEncoderTest {
     @DisplayName("checkpoints and resets")
     class Checkpoints {
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"fec-speech", "swb48k-speech-dtx", "trunk-fecfix-cx1"})
+        @ValueSource(strings = {"fec-speech", "swb48k-speech-dtx", "trunk-fecfix-cx1", "stereo-wb16k",
+                "stereo-wb16k-mono", "stereo-swb48k"})
         @DisplayName("a copy of the encoder taken before a packet codes that packet and the next ones identically")
         void checkpoint(String name) throws Exception {
             var stream = fixture(name);
             var recipe = EncoderRecipe.load(name);
-            var e = new PacketEncoder(recipe.rate());
+            var e = new PacketEncoder(recipe.rate(), recipe.channels());
             recipe.apply(e);
-            var copy = new PacketEncoder(recipe.rate());
+            var copy = new PacketEncoder(recipe.rate(), recipe.channels());
             var input = stream.input();
             var frame = recipe.rate() * recipe.frameMs() / 1000;
             var out = new byte[1276];
             var packets = stream.packets();
             for (var p = 0; p < packets.size(); p++) {
+                recipe.applyScheduled(e, p);
                 if (p % 5 == 3) {
                     copy.copyFrom(e);
-                    var m = copy.encode(input, p * frame, frame, out, 0, recipe.maxBytes());
+                    var m = copy.encode(input, p * frame * recipe.channels(), frame, out, 0, recipe.maxBytes());
                     assertArrayEquals(packets.get(p), Arrays.copyOf(out, m), name + " packet " + p + " from the copy");
                     assertEquals(stream.encoderRanges().get(p), copy.finalRange(), name + " packet " + p + " range");
                     e.reset();
                     e.copyFrom(copy);
-                    e.encode(input, (p - 1) * frame, frame, new byte[1276], 0, recipe.maxBytes());
+                    e.encode(input, (p - 1) * frame * recipe.channels(), frame, new byte[1276], 0,
+                            recipe.maxBytes());
                     e.copyFrom(copy);
                     continue;
                 }
-                var n = e.encode(input, p * frame, frame, out, 0, recipe.maxBytes());
+                var n = e.encode(input, p * frame * recipe.channels(), frame, out, 0, recipe.maxBytes());
                 assertArrayEquals(packets.get(p), Arrays.copyOf(out, n), name + " packet " + p);
                 assertEquals(stream.encoderRanges().get(p), e.finalRange(), name + " packet " + p + " final range");
             }
@@ -195,18 +201,18 @@ class PacketEncoderTest {
         void reset(String name) throws Exception {
             var stream = fixture(name);
             var recipe = EncoderRecipe.load(name);
-            var e = new PacketEncoder(recipe.rate());
+            var e = new PacketEncoder(recipe.rate(), recipe.channels());
             recipe.apply(e);
             var input = stream.input();
             var frame = recipe.rate() * recipe.frameMs() / 1000;
             var out = new byte[1276];
             for (var p = 0; p < 7; p++) {
-                e.encode(input, (p + 11) * frame, frame, out, 0, recipe.maxBytes());
+                e.encode(input, (p + 11) * frame * recipe.channels(), frame, out, 0, recipe.maxBytes());
             }
             e.reset();
             var packets = stream.packets();
             for (var p = 0; p < packets.size(); p++) {
-                var n = e.encode(input, p * frame, frame, out, 0, recipe.maxBytes());
+                var n = e.encode(input, p * frame * recipe.channels(), frame, out, 0, recipe.maxBytes());
                 assertArrayEquals(packets.get(p), Arrays.copyOf(out, n), name + " packet " + p);
                 assertEquals(stream.encoderRanges().get(p), e.finalRange(), name + " packet " + p + " final range");
             }
@@ -224,12 +230,12 @@ class PacketEncoderTest {
     @DisplayName("float input")
     class FloatInput {
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"wa-default-speech", "trunk-swb48k-cx3", "fec-speech"})
+        @ValueSource(strings = {"wa-default-speech", "trunk-swb48k-cx3", "fec-speech", "stereo-wb16k-mono"})
         @DisplayName("float samples that round to the 16-bit input give the module's packets")
         void rounded(String name) throws Exception {
             var stream = fixture(name);
             var recipe = EncoderRecipe.load(name);
-            var e = new PacketEncoder(recipe.rate());
+            var e = new PacketEncoder(recipe.rate(), recipe.channels());
             recipe.apply(e);
             var input = stream.input();
             var floats = new float[input.length];
@@ -242,7 +248,7 @@ class PacketEncoderTest {
             var packets = stream.packets();
             for (var p = 0; p < packets.size(); p++) {
                 recipe.applyScheduled(e, p);
-                var n = e.encode(floats, p * frame, frame, out, 0, recipe.maxBytes());
+                var n = e.encode(floats, p * frame * recipe.channels(), frame, out, 0, recipe.maxBytes());
                 assertArrayEquals(packets.get(p), Arrays.copyOf(out, n), name + " packet " + p);
                 assertEquals(stream.encoderRanges().get(p), e.finalRange(), name + " packet " + p + " final range");
             }

@@ -1,0 +1,18 @@
+# Stereo MLow at 16 kHz: speech on both channels, 20 ms, two coded channels forced (4022 = 2, as WhatsApp sends the
+# call's channel count), in-band FEC at 10 % expected loss and DTX, the bitrate moved across the encoder's switches
+# between one and two coded channels (stereo above 17999 bit/s, mono below 14001, back to stereo above 22000), the
+# complexity lowered, and a reset (4028) after the switch back to two channels; decoded by stereo decoders at 16 and
+# 48 kHz, plain, concealed and recovered
+signal = speech seed=31 seconds=6
+signal.right = speech seed=32 seconds=6
+encoder.frame_ms = 20
+encoder.ctl = 4024=3001 4022=2 4050=1 4076=1 4012=1 4014=10 4010=9 4002=32000 4016=1
+encoder.schedule = 40:4002=16000 60:4002=13000 80:4002=20000 100:4002=24000
+encoder.schedule = 130:4002=15000 160:4002=40000 190:4010=1 220:4002=18000 230:4028=0 250:4002=30000
+decoder.rate = 16000
+decoder.rate = 48000
+decoder.channels = 2
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3
+decode = fec 7 3

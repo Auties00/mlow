@@ -40,7 +40,7 @@ The frame's excitation, and in the 32 kHz layouts the locally decoded low band.
 | search set-up: weighting order, its window, its FIR kernel, subframe length, low-bitrate flag, noise-feedback switch | as for order 32, 160-sample subframes, low bitrate |
 | prediction markers: long-term index and gain index of each budget, and a subframe counter | -1, -1, -1, -1; 0 |
 | excitation history of the long-term predictor | 328 samples of 0, plus room for one subframe |
-| noise-feedback output: 16 samples of memory, then the last subframe | 0 |
+| noise-feedback output: 16 samples of memory, then the last subframe (the first coded channel's after a copy, `frame.md`) | 0 |
 | transient energy history: the last five 16-sample energies | 0 |
 | budget state: last voiced flag, smoothed residual energy, the pulse cost and the bitrate it was made for, per budget | 0 |
 | local decoder (32 kHz): the decoder's noise-excitation state, the emphasis FIR and IIR memories, 16 samples of synthesis memory | the decoder's initial values, 0 |

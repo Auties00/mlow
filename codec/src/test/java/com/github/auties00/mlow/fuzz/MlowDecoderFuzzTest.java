@@ -38,8 +38,9 @@ class MlowDecoderFuzzTest {
             return;
         }
         var settings = data[0] & 0xFF;
+        // the output channels from the input's length: stereo for odd lengths
         var builder = MlowDecoderOptions.builder().sampleRate(RATES[settings & 3]).postfilterMode((settings >> 2) & 7)
-                .cutoff(CUTOFFS[(settings >> 5) & 3]);
+                .cutoff(CUTOFFS[(settings >> 5) & 3]).channels(1 + (data.length & 1));
         if ((settings & 0x80) != 0) {
             // Mode 7's thresholds with a sum that wraps.
             builder.neuralBitrate(Integer.MAX_VALUE).neuralMargin(2);
@@ -50,7 +51,8 @@ class MlowDecoderFuzzTest {
         var spare = new MlowDecoder(options);
         var rate = options.sampleRate();
         var unit = rate / 400;
-        var size = 3 * rate / 25;
+        var channels = options.channels();
+        var size = 3 * rate / 25 * channels;
         var a = new short[size + 7];
         var b = new short[size + 7];
         var fa = new float[size + 7];
@@ -72,8 +74,9 @@ class MlowDecoderFuzzTest {
                 continue;
             }
             var m = call(twin, op, packet, span, offset, b, fb);
-            if (n != m || !Arrays.equals(a, offset, offset + n, b, offset, offset + n)
-                    || !Arrays.equals(fa, offset, offset + n, fb, offset, offset + n)) {
+            var values = n * channels;
+            if (n != m || !Arrays.equals(a, offset, offset + values, b, offset, offset + values)
+                    || !Arrays.equals(fa, offset, offset + values, fb, offset, offset + values)) {
                 throw new AssertionError("the decoder and its twin diverged at command " + command);
             }
             if (command % 9 == 4) {
@@ -137,15 +140,17 @@ class MlowDecoderFuzzTest {
         }
     }
 
-    /** Polls a decoder's pending blocks, copying the first channel's samples one block after the other. */
+    /** Polls a decoder's pending blocks, copying their samples interleaved one block after the other. */
     private static int drain(MlowDecoder decoder, float[] out, int offset) throws Exception {
         var n = 0;
         AudioBuffer block;
         while ((block = decoder.poll()) != null) {
-            var frames = block.frames();
-            var copy = Math.min(frames, out.length - offset - n);
-            for (var i = 0; i < copy; i++) {
-                out[offset + n + i] = block.plane(0)[i];
+            var channels = block.channels();
+            var copy = Math.min(block.frames(), (out.length - offset) / channels - n);
+            for (var c = 0; c < channels; c++) {
+                for (var i = 0; i < copy; i++) {
+                    out[offset + (n + i) * channels + c] = block.plane(c)[i];
+                }
             }
             n += copy;
         }

@@ -49,18 +49,20 @@ class MlowEncoderTest {
      *
      * @param name the recipe
      * @param rate the input rate
+     * @param channels the input channels
      * @param frameMs the frame duration
      * @param options the options of the initial requests
      * @param schedule the requests applied before a packet, {@code {request, value}}, by packet index
      * @param maxBytes the packet capacity of each encode call
      */
-    record Recipe(String name, int rate, int frameMs, MlowEncoderOptions options, Map<Integer, List<int[]>> schedule,
-                  int maxBytes) {
+    record Recipe(String name, int rate, int channels, int frameMs, MlowEncoderOptions options,
+                  Map<Integer, List<int[]>> schedule, int maxBytes) {
         /**
          * Reads a recipe, skipping the test when the public API cannot express it.
          */
         static Recipe load(String name) throws Exception {
             var rate = 16000;
+            var channels = 1;
             var frameMs = 60;
             var maxBytes = 4000;
             var requests = new ArrayList<int[]>();
@@ -75,6 +77,7 @@ class MlowEncoderTest {
                 var value = t.substring(eq + 1).strip();
                 switch (key) {
                     case "encoder.rate" -> rate = Integer.parseInt(value);
+                    case "signal.right" -> channels = 2;
                     case "encoder.frame_ms" -> frameMs = Integer.parseInt(value);
                     case "encoder.max_bytes" -> maxBytes = Integer.parseInt(value);
                     case "encoder.ctl" -> requests.addAll(requests(value));
@@ -95,13 +98,17 @@ class MlowEncoderTest {
                 }
             }
             // The module's defaults where the recipe sets nothing (complexity 9), not the wrapper's.
-            var builder = MlowEncoderOptions.builder().sampleRate(rate).frameDurationMillis(frameMs).complexity(9);
+            var builder = MlowEncoderOptions.builder().sampleRate(rate).channels(channels).frameDurationMillis(frameMs)
+                    .complexity(9);
             // The public API sets request 4076 to 1, as WhatsApp does; the module's default is 0.
             var holdRate = false;
             for (var r : requests) {
                 switch (r[0]) {
                     case 4024 -> unless(r[1] == 3001, PUBLIC_API, name + ": signal " + r[1] + " is not voice");
-                    case 4022, 4050 -> unless(r[1] == 1, PUBLIC_API, name + ": request " + r[0] + "=" + r[1]);
+                    // The public API forces the coded channels to the input's, as WhatsApp's codec does.
+                    case 4022 -> unless(r[1] == channels, PUBLIC_API, name + ": request 4022=" + r[1] + " with "
+                            + channels + " input channels");
+                    case 4050 -> unless(r[1] == 1, PUBLIC_API, name + ": request " + r[0] + "=" + r[1]);
                     case 4076 -> holdRate = r[1] == 1;
                     case 4002 -> {
                         if (r[1] == OPUS_AUTO) {
@@ -138,7 +145,7 @@ class MlowEncoderTest {
                     unless(settable(r[0]), PUBLIC_API, name + ": scheduled request " + r[0] + " is not a live setter");
                 }
             }
-            return new Recipe(name, rate, frameMs, builder.build(), schedule, maxBytes);
+            return new Recipe(name, rate, channels, frameMs, builder.build(), schedule, maxBytes);
         }
 
         private static List<int[]> requests(String value) {
@@ -154,7 +161,8 @@ class MlowEncoderTest {
             return switch (request) {
                 // 4002 takes a bitrate or OPUS_AUTO; no recipe uses OPUS_BITRATE_MAX, which the API does not offer.
                 // 4094, the Opus layer's FEC decision threshold, has no effect on the MLow packets.
-                case 4002, 4010, 4012, 4014, 4016, 4060, 4062, 4066, 4068, 4080, 4082, 4090, 4094 -> true;
+                // 4028 (OPUS_RESET_STATE) is reset().
+                case 4002, 4010, 4012, 4014, 4016, 4028, 4060, 4062, 4066, 4068, 4080, 4082, 4090, 4094 -> true;
                 default -> false;
             };
         }
@@ -181,6 +189,7 @@ class MlowEncoderTest {
                     case 4080 -> e.setDtxHangoverMillis(r[1]);
                     case 4082 -> e.setFecBitrate(r[1]);
                     case 4090 -> e.setVadThreshold(r[1]);
+                    case 4028 -> e.reset();
                     case 4094 -> {
                     }
                     default -> throw new IllegalArgumentException("request " + r[0]);
@@ -233,11 +242,17 @@ class MlowEncoderTest {
     /** Checks a packet's table of contents and duration against the encoder's options and the call's result. */
     static void checkToc(byte[] packet, int offset, MlowEncodeResult result, int rate, int frameMs, String where)
             throws Exception {
+        checkToc(packet, offset, result, rate, 1, frameMs, where);
+    }
+
+    /** Checks a packet's table of contents against the options and the result, for one or two input channels. */
+    static void checkToc(byte[] packet, int offset, MlowEncodeResult result, int rate, int channels, int frameMs,
+                         String where) throws Exception {
         var toc = packet[offset] & 0xFF;
         assertEquals(MlowMode.MLOW, MlowToc.mode(toc), where + " mode");
         assertEquals(frameMs * 1000, MlowToc.frameDurationMicros(toc), where + " duration");
         assertEquals(rate > 16000 ? 32000 : 16000, MlowToc.codedRate(toc), where + " coded rate");
-        assertEquals(1, MlowToc.channels(toc), where + " channels");
+        assertTrue(MlowToc.channels(toc) <= channels, where + " channels");
         assertFalse(MlowToc.isMultiframe(toc), where + " one frame");
         assertEquals(frameMs * 16, MlowPackets.duration(packet, offset, result.bytes(), 16000), where + " samples");
         switch (result.kind()) {
@@ -270,7 +285,8 @@ class MlowEncoderTest {
         for (var i = 0; i < input.length; i++) {
             floatInput[i] = input[i] * 0x1p-15f;
         }
-        var frame = e.frameSize();
+        // interleaved samples per frame
+        var frame = e.frameSize() * recipe.channels();
         var out = new byte[1300];
         var capacity = Math.min(recipe.maxBytes(), MlowEncoder.maxPacketBytes());
         var packets = stream.packets();
@@ -280,7 +296,7 @@ class MlowEncoderTest {
                     : e.encode(input, p * frame, out, 3, capacity);
             assertArrayEquals(packets.get(p), Arrays.copyOfRange(out, 3, 3 + r.bytes()), name + " packet " + p);
             assertEquals(stream.encoderRanges().get(p), e.finalRange(), name + " packet " + p + " final range");
-            checkToc(out, 3, r, recipe.rate(), recipe.frameMs(), name + " packet " + p);
+            checkToc(out, 3, r, recipe.rate(), recipe.channels(), recipe.frameMs(), name + " packet " + p);
         }
     }
 
@@ -304,7 +320,7 @@ class MlowEncoderTest {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"wb16k-speech-dtx", "wb16k-speech-cx1", "fec-speech", "f10-wb-speech",
                 "f120-speech-dtx", "wb16k-clip-dtx", "trunk-fecfix-cx1", "cap-f60-100", "cap-f20-2", "in12k-speech-fec",
-                "swb48k-speech-dtx", "trunk-wb24k-cx0", "trunk-nb8k-cx1"})
+                "swb48k-speech-dtx", "trunk-wb24k-cx0", "trunk-nb8k-cx1", "stereo-wb16k", "stereo-swb48k"})
         @DisplayName("float samples equal to 16-bit samples times 2^-15 give the same packets")
         void floats(String name) throws Exception {
             checkStream(name, true);
@@ -355,7 +371,7 @@ class MlowEncoderTest {
     class Pull {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"wb16k-speech-dtx", "fec-speech", "f20-speech-dtx", "enc-exc-mix", "in12k-speech-fec",
-                "swb48k-speech-dtx", "trunk-wb24k-cx0", "trunk-nb8k-cx1"})
+                "swb48k-speech-dtx", "trunk-wb24k-cx0", "trunk-nb8k-cx1", "stereo-swb48k", "stereo-swb48k-mono"})
         @DisplayName("blocks of any length give the fixture's packets, timestamped, then silence padding")
         void blocks(String name) throws Exception {
             var stream = fixture(name);
@@ -363,23 +379,29 @@ class MlowEncoderTest {
             var e = new MlowEncoder(recipe.options());
             assertEquals(Codec.UNKNOWN_AUDIO, e.codec());
             assertEquals(recipe.rate(), e.sampleRate());
-            assertEquals(ChannelLayout.MONO, e.layout());
+            var layout = recipe.channels() == 2 ? ChannelLayout.STEREO : ChannelLayout.MONO;
+            assertEquals(layout, e.layout());
             assertTrue(e.codecConfig().isEmpty());
             var input = stream.input();
+            var channels = recipe.channels();
             var frame = e.frameSize();
             assertEquals(recipe.rate() * recipe.frameMs() / 1000, frame);
             var want = stream.packets();
             var got = new ArrayList<Packet>();
-            var block = new AudioBuffer(ChannelLayout.MONO, recipe.rate(), 1777);
-            assertThrows(IllegalArgumentException.class, () -> e.encode(new AudioBuffer(ChannelLayout.MONO,
+            var block = new AudioBuffer(layout, recipe.rate(), 1777);
+            assertThrows(IllegalArgumentException.class, () -> e.encode(new AudioBuffer(layout,
                     recipe.rate() == 16000 ? 48000 : 16000, 10)));
+            assertThrows(IllegalArgumentException.class, () -> e.encode(new AudioBuffer(
+                    channels == 2 ? ChannelLayout.MONO : ChannelLayout.STEREO, recipe.rate(), 10)));
             var at = 0;
             var sizes = new int[] {1, 1777, 333, 960, 7, 1500};
             recipe.applyScheduled(e, 0);
             for (var k = 0; at < want.size() * frame; k++) {
                 var n = Math.min(sizes[k % sizes.length], want.size() * frame - at);
-                for (var i = 0; i < n; i++) {
-                    block.plane(0)[i] = input[at + i] * 0x1p-15f;
+                for (var c = 0; c < channels; c++) {
+                    for (var i = 0; i < n; i++) {
+                        block.plane(c)[i] = input[(at + i) * channels + c] * 0x1p-15f;
+                    }
                 }
                 block.setFrames(n);
                 e.encode(block);
@@ -752,6 +774,38 @@ class MlowEncoderTest {
             }
         }
 
+        @Test
+        @DisplayName("the input channels: stereo layout and interleaved frames, others rejected, no automatic bitrate"
+                + " for stereo at 48 kHz")
+        void channels() throws Exception {
+            var stereo = MlowEncoderOptions.builder().channels(2).frameDurationMillis(20).build();
+            assertEquals(2, stereo.channels());
+            assertEquals(1, MlowEncoderOptions.defaults().channels());
+            assertEquals(stereo, stereo.toBuilder().build());
+            assertFalse(stereo.equals(stereo.toBuilder().channels(1).build()));
+            assertTrue(stereo.toString().contains("channels=2"));
+            var e = new MlowEncoder(stereo);
+            assertEquals(ChannelLayout.STEREO, e.layout());
+            assertEquals(320, e.frameSize());
+            var out = new byte[1276];
+            // a stereo frame takes twice the frame size in samples
+            assertThrows(IndexOutOfBoundsException.class, () -> e.encode(new short[639], 0, out, 0, 1276));
+            e.encode(new short[640], 0, out, 0, 1276);
+            for (var bad : new int[] {0, 3, -1}) {
+                assertThrows(IllegalArgumentException.class, () -> MlowEncoderOptions.builder().channels(bad));
+            }
+            // the automatic bitrate of stereo at 48 kHz would leave MLow
+            assertThrows(IllegalArgumentException.class,
+                    () -> MlowEncoderOptions.builder().channels(2).sampleRate(48000).build());
+            var wide = new MlowEncoder(MlowEncoderOptions.builder().channels(2).sampleRate(48000).bitrate(40000)
+                    .build());
+            assertThrows(IllegalStateException.class, wide::setAutomaticBitrate);
+            new MlowEncoder(MlowEncoderOptions.builder().channels(2).sampleRate(24000).build()).setAutomaticBitrate();
+            var mono = new MlowEncoder(MlowEncoderOptions.builder().frameDurationMillis(20).build());
+            assertThrows(IllegalArgumentException.class, () -> mono.copyFrom(e));
+            assertThrows(IllegalArgumentException.class, () -> e.copyFrom(mono));
+        }
+
         @ParameterizedTest(name = "{0} Hz")
         @ValueSource(ints = {16000, 24000, 48000})
         @DisplayName("delay: the decoded speech's cross-correlation with the input peaks within a sample of it")
@@ -875,22 +929,32 @@ class MlowEncoderTest {
                         .bitrate(9000).build()),
                 new MlowEncoder(MlowEncoderOptions.builder().sampleRate(8000).frameDurationMillis(60).build()),
                 new MlowEncoder(MlowEncoderOptions.builder().sampleRate(12000).frameDurationMillis(20).dtx(true)
-                        .build())};
+                        .build()),
+                new MlowEncoder(MlowEncoderOptions.builder().channels(2).frameDurationMillis(20).complexity(9)
+                        .inbandFec(true).packetLossPercent(10).bitrate(32000).build()),
+                new MlowEncoder(MlowEncoderOptions.builder().channels(2).sampleRate(48000).frameDurationMillis(10)
+                        .bitrate(24000).build())};
         var checkpoint = new MlowEncoder();
         var out = new byte[1276];
         Runnable run = () -> {
             try {
                 for (var e : encoders) {
                     e.reset();
-                    var frame = e.frameSize();
+                    // interleaved samples per frame
+                    var frame = e.frameSize() * e.options().channels();
                     for (var p = 0; (p + 1) * frame <= input.length; p++) {
                         switch (p % 9) {
-                            case 2 -> e.setBitrate(6000 + 1000 * (p % 20));
+                            case 2 -> e.setBitrate(6000 + 1000 * (p % 20) + (e.options().channels() - 1) * 12000);
                             case 4 -> e.setComplexity(p % 11);
                             case 5 -> e.setDtx(p % 2 == 0);
                             case 6 -> e.setVadThreshold(p % 30);
                             case 7 -> e.setInbandFec(p % 4 < 2);
-                            case 8 -> e.setAutomaticBitrate();
+                            case 8 -> {
+                                // stereo at 48 kHz takes an explicit bitrate
+                                if (e.options().channels() == 1 || e.sampleRate() != 48000) {
+                                    e.setAutomaticBitrate();
+                                }
+                            }
                             default -> {
                             }
                         }

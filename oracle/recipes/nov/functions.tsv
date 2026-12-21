@@ -135,6 +135,8 @@ index	role	area	confidence	evidence
 7724	celt_enc_7724	celt-enc	low	encoder side, runs only when the SMPL encoder emits CELT
 7725	mlow_rate_control	rate	low	(st)->nil once per packet; constant 30000, roundf
 7726	mlow_encode	mlow-enc	high	silk_Encode place: validates 10/20/60/120 ms (-103), rates, -112 before tables; calls 7642, 7725, 7720, 7703
+7727	mlow_stereo_narrow	mlow-enc	high	called by mlow_encode for two coded channels between 14001 and 17999 bit/s: per channel, l w + (1 - w) r with w from 1 to 1/2 (left) or 0 to 1/2 (right); traced on the stereo fixtures
+7728	mlow_stereo_widen	mlow-enc	high	called by mlow_encode on the return to two coded channels above 22000 bit/s: per channel, l w + (1 - w) r with w from 1/2 to 1 (left) or 1/2 to 0 (right); traced on the stereo fixtures
 7729	celt_7729	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
 7730	celt_7730	celt	low	CELT band/energy/PVQ code; runs only with CELT packets
 7731	celt_7731	celt	low	CELT band/energy/PVQ code; runs only with CELT packets

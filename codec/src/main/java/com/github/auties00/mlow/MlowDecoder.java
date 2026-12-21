@@ -12,15 +12,18 @@ import com.github.auties00.smalt.track.Packet;
 import java.util.Objects;
 
 /**
- * Decodes MLow streams to mono samples, bit for bit as the decoder of WhatsApp Web's voip module does through its
- * Opus layer, at 16 kHz or, resampled as the module resamples, at 8, 24 or 48 kHz. A stream carries MLow packets,
- * coded at 16 kHz or at 32 kHz with a high band, and may switch to CELT packets and back; the switches are smoothed
- * as the module smooths them.
+ * Decodes MLow streams to mono or stereo samples, bit for bit as the decoder of WhatsApp Web's voip module does
+ * through its Opus layer, at 16 kHz or, resampled as the module resamples, at 8, 24 or 48 kHz. A stream carries MLow
+ * packets of one or two coded channels, coded at 16 kHz or at 32 kHz with a high band, and may switch to CELT packets
+ * and back; the switches are smoothed as the module smooths them. The {@linkplain MlowDecoderOptions#channels()
+ * output channels} are an option: mono output averages a packet's two coded channels, stereo output gives a packet of
+ * one coded channel on both sides.
  *
  * <p>The array methods ({@link #decode(byte[], int, int, short[], int)}, {@link #conceal(short[], int, int)},
  * {@link #recover(byte[], int, int, short[], int, int)} and their float overloads) are the codec kernel: each takes
- * one packet, or names one lost span, and has written all its samples when it returns. Sizes are in samples at the
- * output rate. {@code decode} writes the packet's whole duration, at most 120 ms; {@code conceal} and
+ * one packet, or names one lost span, and has written all its samples when it returns. Sizes are in samples per
+ * channel at the output rate, and stereo samples are interleaved, left first, so an array holds {@code channels}
+ * values per sample. {@code decode} writes the packet's whole duration, at most 120 ms; {@code conceal} and
  * {@code recover} write the number of samples asked, a multiple of 2.5 ms up to 120 ms. {@code recover} rebuilds a
  * lost span from the in-band redundancy of the packet that follows it: the span's last frame duration comes from
  * the redundant frames, the rest is concealed. The 16-bit methods write the module's 16-bit samples, including the
@@ -33,15 +36,16 @@ import java.util.Objects;
  * blocks of at most 120 ms. The array methods and the pull methods may be mixed between packets; an array method
  * throws {@link IllegalStateException} while a pulled block is due.
  *
- * <p>A call that throws {@link MediaException.Malformed} or {@link MediaException.Unsupported}, or ends with
- * {@link InterruptedException}, leaves the decoder as it was before the call. MLow packets of two coded channels are
- * refused as unsupported. {@link #copyFrom(MlowDecoder)} checkpoints the decoder's state. Instances are not
- * thread-safe.
+ * <p>A call that throws {@link MediaException.Malformed}, or ends with {@link InterruptedException}, leaves the
+ * decoder as it was before the call. {@link #copyFrom(MlowDecoder)} checkpoints the decoder's state. Instances are
+ * not thread-safe.
  */
 public final class MlowDecoder implements AudioDecoder {
     private final MlowDecoderOptions options;
     private final int sampleRate;
-    /** The most samples one call writes: 120 ms. */
+    /** The output channels. */
+    private final int channels;
+    /** The most samples per channel one call writes: 120 ms. */
     private final int maxSamples;
     /** The unit of a concealed span: 2.5 ms. */
     private final int unit;
@@ -72,15 +76,16 @@ public final class MlowDecoder implements AudioDecoder {
     public MlowDecoder(MlowDecoderOptions options) {
         this.options = Objects.requireNonNull(options, "options");
         sampleRate = options.sampleRate();
+        channels = options.channels();
         maxSamples = 3 * sampleRate / 25;
         unit = sampleRate / 400;
-        decoder = new PacketDecoder(sampleRate);
+        decoder = new PacketDecoder(sampleRate, channels);
         decoder.postfilterMode(options.postfilterMode());
         decoder.cutoff(options.cutoff());
         decoder.neuralBitrate(options.neuralBitrate());
         decoder.neuralMargin(options.neuralMargin());
-        samples = new short[maxSamples];
-        buffer = new AudioBuffer(ChannelLayout.MONO, sampleRate, maxSamples);
+        samples = new short[maxSamples * channels];
+        buffer = new AudioBuffer(layout(), sampleRate, maxSamples);
         lastDuration = 3 * sampleRate / 50;
     }
 
@@ -98,9 +103,15 @@ public final class MlowDecoder implements AudioDecoder {
         return sampleRate;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * @return {@link ChannelLayout#MONO}, or {@link ChannelLayout#STEREO} with two
+     * {@linkplain MlowDecoderOptions#channels() output channels}
+     */
     @Override
     public ChannelLayout layout() {
-        return ChannelLayout.MONO;
+        return channels == 2 ? ChannelLayout.STEREO : ChannelLayout.MONO;
     }
 
     /**
@@ -109,22 +120,21 @@ public final class MlowDecoder implements AudioDecoder {
      * @param packet the array holding the packet
      * @param offset the index of its first byte
      * @param length its length, positive
-     * @param pcm receives the samples
+     * @param pcm receives the samples, interleaved
      * @param pcmOffset the index of the first sample
-     * @return the number of samples written, the packet's duration
+     * @return the number of samples written per channel, the packet's duration
      * @throws IllegalArgumentException if {@code length} is zero
      * @throws IllegalStateException if a pulled block is still due
      * @throws IndexOutOfBoundsException if the packet lies outside its array, or 120 ms of samples do not fit
      * in {@code pcm} from {@code pcmOffset}
      * @throws MediaException.Malformed if the packet is invalid or corrupt
-     * @throws MediaException.Unsupported if the packet is MLow with two coded channels
      * @throws MediaException if the packet cannot be decoded for another reason
      * @throws InterruptedException if the thread is interrupted
      */
     public int decode(byte[] packet, int offset, int length, short[] pcm, int pcmOffset)
             throws MediaException, InterruptedException {
         checkPacket(packet, offset, length);
-        Objects.checkFromIndexSize(pcmOffset, maxSamples, pcm.length);
+        Objects.checkFromIndexSize(pcmOffset, maxSamples * channels, pcm.length);
         start();
         var n = decoder.decode(packet, offset, length, pcm, pcmOffset);
         lastDuration = n;
@@ -137,35 +147,34 @@ public final class MlowDecoder implements AudioDecoder {
      * @param packet the array holding the packet
      * @param offset the index of its first byte
      * @param length its length, positive
-     * @param pcm receives the samples
+     * @param pcm receives the samples, interleaved
      * @param pcmOffset the index of the first sample
-     * @return the number of samples written, the packet's duration
+     * @return the number of samples written per channel, the packet's duration
      * @throws IllegalArgumentException if {@code length} is zero
      * @throws IllegalStateException if a pulled block is still due
      * @throws IndexOutOfBoundsException if the packet lies outside its array, or 120 ms of samples do not fit
      * in {@code pcm} from {@code pcmOffset}
      * @throws MediaException.Malformed if the packet is invalid or corrupt
-     * @throws MediaException.Unsupported if the packet is MLow with two coded channels
      * @throws MediaException if the packet cannot be decoded for another reason
      * @throws InterruptedException if the thread is interrupted
      */
     public int decode(byte[] packet, int offset, int length, float[] pcm, int pcmOffset)
             throws MediaException, InterruptedException {
         checkPacket(packet, offset, length);
-        Objects.checkFromIndexSize(pcmOffset, maxSamples, pcm.length);
+        Objects.checkFromIndexSize(pcmOffset, maxSamples * channels, pcm.length);
         start();
         var n = decoder.decode(packet, offset, length, samples, 0);
         lastDuration = n;
-        toFloats(samples, pcm, pcmOffset, n);
+        toFloats(samples, pcm, pcmOffset, n * channels);
         return n;
     }
 
     /**
      * Conceals a lost span into 16-bit samples.
      *
-     * @param pcm receives the samples
+     * @param pcm receives the samples, interleaved
      * @param pcmOffset the index of the first sample
-     * @param samples the span in samples, a positive multiple of 2.5 ms up to 120 ms
+     * @param samples the span in samples per channel, a positive multiple of 2.5 ms up to 120 ms
      * @return {@code samples}
      * @throws IllegalArgumentException if {@code samples} is not a positive multiple of 2.5 ms up to 120 ms
      * @throws IllegalStateException if a pulled block is still due
@@ -174,7 +183,7 @@ public final class MlowDecoder implements AudioDecoder {
      */
     public int conceal(short[] pcm, int pcmOffset, int samples) throws InterruptedException {
         checkSpan(samples);
-        Objects.checkFromIndexSize(pcmOffset, samples, pcm.length);
+        Objects.checkFromIndexSize(pcmOffset, samples * channels, pcm.length);
         start();
         return decoder.conceal(pcm, pcmOffset, samples);
     }
@@ -182,9 +191,9 @@ public final class MlowDecoder implements AudioDecoder {
     /**
      * Conceals a lost span into float samples.
      *
-     * @param pcm receives the samples
+     * @param pcm receives the samples, interleaved
      * @param pcmOffset the index of the first sample
-     * @param samples the span in samples, a positive multiple of 2.5 ms up to 120 ms
+     * @param samples the span in samples per channel, a positive multiple of 2.5 ms up to 120 ms
      * @return {@code samples}
      * @throws IllegalArgumentException if {@code samples} is not a positive multiple of 2.5 ms up to 120 ms
      * @throws IllegalStateException if a pulled block is still due
@@ -193,10 +202,10 @@ public final class MlowDecoder implements AudioDecoder {
      */
     public int conceal(float[] pcm, int pcmOffset, int samples) throws InterruptedException {
         checkSpan(samples);
-        Objects.checkFromIndexSize(pcmOffset, samples, pcm.length);
+        Objects.checkFromIndexSize(pcmOffset, samples * channels, pcm.length);
         start();
         decoder.conceal(this.samples, 0, samples);
-        toFloats(this.samples, pcm, pcmOffset, samples);
+        toFloats(this.samples, pcm, pcmOffset, samples * channels);
         return samples;
     }
 
@@ -209,10 +218,10 @@ public final class MlowDecoder implements AudioDecoder {
      * @param packet the array holding the packet that follows the lost span
      * @param offset the index of its first byte
      * @param length its length, positive
-     * @param pcm receives the samples
+     * @param pcm receives the samples, interleaved
      * @param pcmOffset the index of the first sample
-     * @param samples the span in samples, a positive multiple of 2.5 ms up to 120 ms: normally the lost packet's
-     *                duration
+     * @param samples the span in samples per channel, a positive multiple of 2.5 ms up to 120 ms: normally the lost
+     *                packet's duration
      * @return {@code samples}
      * @throws IllegalArgumentException if {@code length} is zero, or {@code samples} is not a positive multiple of
      * 2.5 ms up to 120 ms
@@ -220,7 +229,6 @@ public final class MlowDecoder implements AudioDecoder {
      * @throws IndexOutOfBoundsException if the packet lies outside its array, or the span does not fit in {@code pcm}
      * from {@code pcmOffset}
      * @throws MediaException.Malformed if the packet is invalid or its redundancy corrupt
-     * @throws MediaException.Unsupported if the packet is MLow with two coded channels
      * @throws MediaException if the packet cannot be decoded for another reason
      * @throws InterruptedException if the thread is interrupted
      */
@@ -228,7 +236,7 @@ public final class MlowDecoder implements AudioDecoder {
             throws MediaException, InterruptedException {
         checkPacket(packet, offset, length);
         checkSpan(samples);
-        Objects.checkFromIndexSize(pcmOffset, samples, pcm.length);
+        Objects.checkFromIndexSize(pcmOffset, samples * channels, pcm.length);
         start();
         return decoder.recover(packet, offset, length, pcm, pcmOffset, samples);
     }
@@ -242,10 +250,10 @@ public final class MlowDecoder implements AudioDecoder {
      * @param packet the array holding the packet that follows the lost span
      * @param offset the index of its first byte
      * @param length its length, positive
-     * @param pcm receives the samples
+     * @param pcm receives the samples, interleaved
      * @param pcmOffset the index of the first sample
-     * @param samples the span in samples, a positive multiple of 2.5 ms up to 120 ms: normally the lost packet's
-     *                duration
+     * @param samples the span in samples per channel, a positive multiple of 2.5 ms up to 120 ms: normally the lost
+     *                packet's duration
      * @return {@code samples}
      * @throws IllegalArgumentException if {@code length} is zero, or {@code samples} is not a positive multiple of
      * 2.5 ms up to 120 ms
@@ -253,7 +261,6 @@ public final class MlowDecoder implements AudioDecoder {
      * @throws IndexOutOfBoundsException if the packet lies outside its array, or the span does not fit in {@code pcm}
      * from {@code pcmOffset}
      * @throws MediaException.Malformed if the packet is invalid or its redundancy corrupt
-     * @throws MediaException.Unsupported if the packet is MLow with two coded channels
      * @throws MediaException if the packet cannot be decoded for another reason
      * @throws InterruptedException if the thread is interrupted
      */
@@ -261,10 +268,10 @@ public final class MlowDecoder implements AudioDecoder {
             throws MediaException, InterruptedException {
         checkPacket(packet, offset, length);
         checkSpan(samples);
-        Objects.checkFromIndexSize(pcmOffset, samples, pcm.length);
+        Objects.checkFromIndexSize(pcmOffset, samples * channels, pcm.length);
         start();
         decoder.recover(packet, offset, length, this.samples, 0, samples);
-        toFloats(this.samples, pcm, pcmOffset, samples);
+        toFloats(this.samples, pcm, pcmOffset, samples * channels);
         return samples;
     }
 
@@ -321,7 +328,6 @@ public final class MlowDecoder implements AudioDecoder {
      * {@inheritDoc}
      *
      * @throws MediaException.Malformed if the packet is invalid or corrupt
-     * @throws MediaException.Unsupported if the packet is MLow with two coded channels
      * @throws MediaException if the packet cannot be decoded for another reason
      * @throws InterruptedException if the thread is interrupted
      */
@@ -408,7 +414,16 @@ public final class MlowDecoder implements AudioDecoder {
     }
 
     private AudioBuffer block(int n) {
-        toFloats(samples, buffer.plane(0), 0, n);
+        if (channels == 1) {
+            toFloats(samples, buffer.plane(0), 0, n);
+        } else {
+            var left = buffer.plane(0);
+            var right = buffer.plane(1);
+            for (var i = 0; i < n; i++) {
+                left[i] = samples[2 * i] * 0x1p-15f;
+                right[i] = samples[2 * i + 1] * 0x1p-15f;
+            }
+        }
         buffer.setFrames(n);
         return buffer;
     }

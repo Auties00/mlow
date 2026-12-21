@@ -16,6 +16,7 @@ public final class MlowEncoderOptions {
     private static final MlowEncoderOptions DEFAULTS = new Builder().build();
 
     private final int sampleRate;
+    private final int channels;
     private final int frameDurationMillis;
     private final int bitrate;
     private final int complexity;
@@ -32,6 +33,7 @@ public final class MlowEncoderOptions {
 
     private MlowEncoderOptions(Builder builder) {
         this.sampleRate = builder.sampleRate;
+        this.channels = builder.channels;
         this.frameDurationMillis = builder.frameDurationMillis;
         this.bitrate = builder.bitrate;
         this.complexity = builder.complexity;
@@ -48,8 +50,8 @@ public final class MlowEncoderOptions {
     }
 
     /**
-     * Returns the default options: 16 kHz input, complexity 1, as WhatsApp's call codec sets it, 60 ms frames and the
-     * automatic bitrate, and the codec's own defaults for the other settings.
+     * Returns the default options: 16 kHz mono input, complexity 1, as WhatsApp's call codec sets it, 60 ms frames and
+     * the automatic bitrate, and the codec's own defaults for the other settings.
      *
      * @return the default options
      */
@@ -74,6 +76,7 @@ public final class MlowEncoderOptions {
     public Builder toBuilder() {
         var builder = new Builder();
         builder.sampleRate = sampleRate;
+        builder.channels = channels;
         builder.frameDurationMillis = frameDurationMillis;
         builder.bitrate = bitrate;
         builder.complexity = complexity;
@@ -102,6 +105,20 @@ public final class MlowEncoderOptions {
     }
 
     /**
+     * Returns the channels of the input, as WhatsApp's call codec takes the call's channel count. Two channels are
+     * coded as two MLow channels, each at half the bitrate, while the bitrate exceeds 17999 bits per second: below
+     * 14001, and from 14001 to 17999 after one packet faded toward their mix, the encoder codes the mix
+     * {@code (l + r + 1) / 2} as one channel, and it keeps one channel up to 22000, returning to two above, from a
+     * packet faded from the mix. Packets of two coded channels have no DTX: every frame is coded. The encoder cannot
+     * change it while it runs.
+     *
+     * @return 1 (the default) or 2; stereo samples are interleaved, left first, in the array methods
+     */
+    public int channels() {
+        return channels;
+    }
+
+    /**
      * Returns the duration of each frame, which is the duration of each packet. The encoder cannot change it while
      * it runs.
      *
@@ -115,9 +132,10 @@ public final class MlowEncoderOptions {
      * Returns the target bitrate (request 4002), which WhatsApp sends as {@code encode.bitrate} when its automatic
      * bitrate is off.
      *
-     * <p>The automatic bitrate is {@code r + 60000 / d} bits per second for input at {@code r} hertz in frames of
-     * {@code d} milliseconds: at 16 kHz 17000 at 60 ms, from 16500 at 120 ms to 22000 at 10 ms; at 48 kHz from 48500
-     * to 54000. An explicit bitrate below 500 is coded as 500.
+     * <p>The automatic bitrate is {@code c r + 60000 / d} bits per second for {@code c} channels at {@code r} hertz in
+     * frames of {@code d} milliseconds: for mono input at 16 kHz 17000 at 60 ms, from 16500 at 120 ms to 22000 at
+     * 10 ms; at 48 kHz from 48500 to 54000. Stereo input at 48 kHz takes an explicit bitrate: its automatic bitrate,
+     * above 96000, would leave MLow. An explicit bitrate below 500 is coded as 500.
      *
      * @return the bitrate in bits per second, from 1 to 51000, or empty for the automatic bitrate (the default)
      */
@@ -245,7 +263,7 @@ public final class MlowEncoderOptions {
 
     @Override
     public boolean equals(Object object) {
-        return object instanceof MlowEncoderOptions o && sampleRate == o.sampleRate
+        return object instanceof MlowEncoderOptions o && sampleRate == o.sampleRate && channels == o.channels
                 && frameDurationMillis == o.frameDurationMillis
                 && bitrate == o.bitrate && complexity == o.complexity && inbandFec == o.inbandFec
                 && packetLossPercent == o.packetLossPercent && fecBitrate == o.fecBitrate && dtx == o.dtx
@@ -256,15 +274,16 @@ public final class MlowEncoderOptions {
 
     @Override
     public int hashCode() {
-        return Objects.hash(sampleRate, frameDurationMillis, bitrate, complexity, inbandFec, packetLossPercent,
-                fecBitrate, dtx, dtxHangoverMillis, vadThreshold, vadNonBinary, vadHighpassSharpness,
+        return Objects.hash(sampleRate, channels, frameDurationMillis, bitrate, complexity, inbandFec,
+                packetLossPercent, fecBitrate, dtx, dtxHangoverMillis, vadThreshold, vadNonBinary, vadHighpassSharpness,
                 speechActivityFlatness, subframeImportance);
     }
 
     @Override
     public String toString() {
-        return "MlowEncoderOptions[sampleRate=" + sampleRate + ", frameDurationMillis=" + frameDurationMillis
-                + ", bitrate=" + (bitrate == 0 ? "automatic" : Integer.toString(bitrate)) + ", complexity=" + complexity
+        return "MlowEncoderOptions[sampleRate=" + sampleRate + ", channels=" + channels + ", frameDurationMillis="
+                + frameDurationMillis + ", bitrate=" + (bitrate == 0 ? "automatic" : Integer.toString(bitrate))
+                + ", complexity=" + complexity
                 + ", inbandFec=" + inbandFec + ", packetLossPercent=" + packetLossPercent + ", fecBitrate="
                 + fecBitrate + ", dtx=" + dtx + ", dtxHangoverMillis=" + dtxHangoverMillis + ", vadThreshold="
                 + vadThreshold + ", vadNonBinary=" + vadNonBinary + ", vadHighpassSharpness=" + vadHighpassSharpness
@@ -277,6 +296,7 @@ public final class MlowEncoderOptions {
      */
     public static final class Builder {
         private int sampleRate = 16000;
+        private int channels = 1;
         private int frameDurationMillis = 60;
         private int bitrate;
         private int complexity = 1;
@@ -307,6 +327,21 @@ public final class MlowEncoderOptions {
                         + " or 48000");
             }
             this.sampleRate = hertz;
+            return this;
+        }
+
+        /**
+         * Sets the channels of the input; see {@link MlowEncoderOptions#channels()}.
+         *
+         * @param channels 1 or 2
+         * @return this builder
+         * @throws IllegalArgumentException if {@code channels} is neither 1 nor 2
+         */
+        public Builder channels(int channels) {
+            if (channels != 1 && channels != 2) {
+                throw new IllegalArgumentException("input channels " + channels + " is neither 1 nor 2");
+            }
+            this.channels = channels;
             return this;
         }
 
@@ -484,10 +519,19 @@ public final class MlowEncoderOptions {
          * Builds the options.
          *
          * @return the options
+         * @throws IllegalArgumentException if the automatic bitrate is selected for stereo input at 48 kHz
          */
         public MlowEncoderOptions build() {
+            if (bitrate == 0 && automaticBitrateLeavesMlow(sampleRate, channels)) {
+                throw new IllegalArgumentException("stereo input at 48 kHz takes an explicit bitrate");
+            }
             return new MlowEncoderOptions(this);
         }
+    }
+
+    /** Tells whether the automatic bitrate of an input exceeds what keeps every frame MLow: stereo at 48 kHz. */
+    static boolean automaticBitrateLeavesMlow(int sampleRate, int channels) {
+        return channels == 2 && sampleRate == 48000;
     }
 
     static int checkBitrate(long bitsPerSecond) {

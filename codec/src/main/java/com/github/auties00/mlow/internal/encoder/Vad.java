@@ -54,6 +54,21 @@ final class Vad {
     /** The time to the next comfort-noise update, in milliseconds. */
     int updateLeft;
 
+    // The comfort-noise store, kept with the DTX state (DTX state +20 on) and shared by both coded channels.
+
+    /** The slot of the last comfort-noise update, or -1 (DTX state +20). */
+    int sidSlot;
+    /** The slot the last store went to, 0 to 2 (DTX state +24). */
+    int storeSlot;
+    /** The energy of each stored frame (DTX state +28). */
+    final float[] storeEnergy = new float[3];
+    /** The low-bitrate flag each frame was stored with (DTX state +40). */
+    final int[] storeLowBitrate = new int[3];
+    /** The stored frames (DTX state +52). */
+    final ParameterRecord[] storeRecords = {new ParameterRecord(), new ParameterRecord(), new ParameterRecord()};
+    /** The stored high-band indices, two per slot (DTX state +4300). */
+    final int[] storeHighband = new int[6];
+
     /** Per chunk of the last frame: 2 active, 1 hangover, 0 inactive. */
     final int[] chunkState = new int[6];
     /** Per chunk of the last frame: the activity level over 256. */
@@ -92,6 +107,14 @@ final class Vad {
         update = false;
         updateInterval = 400;
         updateLeft = 0;
+        sidSlot = 0;
+        storeSlot = 0;
+        Arrays.fill(storeEnergy, Float.MAX_VALUE);
+        Arrays.fill(storeLowBitrate, 0);
+        for (var r : storeRecords) {
+            r.clear();
+        }
+        Arrays.fill(storeHighband, 0);
         Arrays.fill(chunkState, 0);
         Arrays.fill(chunkActivity, 0.0f);
         anyActive = false;
@@ -119,6 +142,14 @@ final class Vad {
         update = other.update;
         updateInterval = other.updateInterval;
         updateLeft = other.updateLeft;
+        sidSlot = other.sidSlot;
+        storeSlot = other.storeSlot;
+        System.arraycopy(other.storeEnergy, 0, storeEnergy, 0, 3);
+        System.arraycopy(other.storeLowBitrate, 0, storeLowBitrate, 0, 3);
+        for (var i = 0; i < 3; i++) {
+            storeRecords[i].copyFrom(other.storeRecords[i]);
+        }
+        System.arraycopy(other.storeHighband, 0, storeHighband, 0, 6);
         System.arraycopy(other.chunkState, 0, chunkState, 0, chunkState.length);
         System.arraycopy(other.chunkActivity, 0, chunkActivity, 0, chunkActivity.length);
         anyActive = other.anyActive;

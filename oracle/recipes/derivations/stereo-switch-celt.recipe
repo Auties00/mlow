@@ -1,0 +1,18 @@
+# Stereo MLow and CELT in one stream, decoded to stereo: 48 kHz stereo input, 20 ms, two coded channels forced
+# (4022 = 2), no in-band FEC (which would keep the layer on MLow), the bitrate moved from MLow to CELT and back
+# (redundancy frames of two channels at the switches) and across the switches between one and two coded MLow
+# channels; decoded by stereo decoders at 48 and 16 kHz, plain, concealed and recovered
+signal = speech seed=39 seconds=5
+signal.right = speech seed=40 seconds=5
+encoder.rate = 48000
+encoder.frame_ms = 20
+encoder.ctl = 4024=3001 4022=2 4050=1 4076=1 4012=0 4010=9 4002=32000 4016=0
+encoder.schedule = 40:4002=96000 70:4002=30000 100:4002=12000
+encoder.schedule = 120:4002=80000 150:4002=24000 180:4002=64000 200:4002=20000
+decoder.rate = 48000
+decoder.rate = 16000
+decoder.channels = 2
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3
+decode = fec 7 3

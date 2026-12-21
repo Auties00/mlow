@@ -360,7 +360,7 @@ public final class SubframeEncoder {
             var mem = order - 1 <= 16 ? 16 : order - 1;
             var z = mem;
             Arrays.fill(zir, z, z + order, 0.0f);
-            System.arraycopy(st.error, 16 + length - mem, zir, z - mem, mem);
+            System.arraycopy(st.feedback(), 16 + length - mem, zir, z - mem, mem);
             Filters.synthesis16(zir, z, order, filters, 17 * s, zir, z);
             AnalysisFilters.run(st.setup.kernel, zir, z, order, weighting, TAPS * s, order, zirFiltered, 0);
             var zr = TAPS;
@@ -618,9 +618,10 @@ public final class SubframeEncoder {
             for (var i = 0; i < length; i++) {
                 tgt[i] = residual[resOff + i] - exc[i];
             }
-            System.arraycopy(st.errorMemory, 0, st.error, 0, 16);
-            Filters.synthesis16(tgt, 0, length, filters, 17 * s, st.error, 16);
-            System.arraycopy(st.error, length, st.errorMemory, 0, 16);
+            var feedback = st.feedback();
+            System.arraycopy(st.errorMemory, 0, feedback, 0, 16);
+            Filters.synthesis16(tgt, 0, length, filters, 17 * s, feedback, 16);
+            System.arraycopy(feedback, length, st.errorMemory, 0, 16);
         }
         st.setup.count++;
         if (st.setup.subframeUnits != st.setup.count) {

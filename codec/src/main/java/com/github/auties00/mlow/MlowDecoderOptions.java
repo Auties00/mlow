@@ -13,6 +13,7 @@ public final class MlowDecoderOptions {
     private static final MlowDecoderOptions DEFAULTS = new Builder().build();
 
     private final int sampleRate;
+    private final int channels;
     private final int postfilterMode;
     private final int cutoff;
     private final int neuralBitrate;
@@ -20,6 +21,7 @@ public final class MlowDecoderOptions {
 
     private MlowDecoderOptions(Builder builder) {
         this.sampleRate = builder.sampleRate;
+        this.channels = builder.channels;
         this.postfilterMode = builder.postfilterMode;
         this.cutoff = builder.cutoff;
         this.neuralBitrate = builder.neuralBitrate;
@@ -27,7 +29,7 @@ public final class MlowDecoderOptions {
     }
 
     /**
-     * Returns the default options: 16 kHz output, postfilter mode 3, a cutoff of 24000 Hz, and mode 7's bitrate of
+     * Returns the default options: 16 kHz mono output, postfilter mode 3, a cutoff of 24000 Hz, and mode 7's bitrate of
      * 15000 and margin of 2000 bits per second.
      *
      * @return the default options
@@ -53,6 +55,7 @@ public final class MlowDecoderOptions {
     public Builder toBuilder() {
         var builder = new Builder();
         builder.sampleRate = sampleRate;
+        builder.channels = channels;
         builder.postfilterMode = postfilterMode;
         builder.cutoff = cutoff;
         builder.neuralBitrate = neuralBitrate;
@@ -68,6 +71,19 @@ public final class MlowDecoderOptions {
      */
     public int sampleRate() {
         return sampleRate;
+    }
+
+    /**
+     * Returns the output channels. A packet of two coded channels is decoded channel by channel, and the output takes
+     * each channel to its side or, mono, their average: {@code (a + b + 1) / 2} of the two channels' 16-bit samples,
+     * the quotient truncated toward zero. A packet of one coded channel, its concealment, and a mono CELT packet give
+     * the same samples on both sides of a stereo output, and a stereo CELT packet is mixed down for a mono output.
+     * Stereo samples are interleaved, left first, in the array methods.
+     *
+     * @return 1 (the default) or 2
+     */
+    public int channels() {
+        return channels;
     }
 
     /**
@@ -108,11 +124,13 @@ public final class MlowDecoderOptions {
      * smooths it. In mode 7 the attenuation turns on once the measure falls below this bitrate, and off once it
      * rises above this bitrate plus {@link #neuralMargin()}, that sum taken in 32-bit two's complement arithmetic.
      * As WhatsApp's codec does, the decoder tests these conditions twice for every MLow frame it decodes and every
-     * piece of an MLow concealment (a lost span is concealed in pieces of at most 20 ms, 5 ms concealed as 10), once
-     * for a concealed piece of 2.5 or 7.5 ms, and never for CELT packets or the spans concealed after them. The second
-     * test changes nothing unless the sum wraps to a negative value: then each test reverses the state, so the
-     * attenuation keeps its state except at a concealed piece of 2.5 or 7.5 ms, which reverses it. Other modes
-     * ignore it.
+     * piece of an MLow concealment (a lost span is concealed in pieces of at most 20 ms, 5 ms concealed as 10 for
+     * mono output), once for a concealed piece of silence (2.5 or 7.5 ms, and 5 ms for stereo output), and never for
+     * CELT packets or the spans concealed after them. The second test changes nothing unless the sum wraps to a
+     * negative value: then each test reverses the state, so the attenuation keeps its state except at a concealed
+     * piece of silence, which reverses it. With two coded channels each channel has its own measure and state; the
+     * first test reads the first channel's and copies a change to the second, and the second test is each
+     * channel's own. Other modes ignore it.
      *
      * @return the bitrate in bits per second, 0 or more; 15000 by default
      */
@@ -134,19 +152,20 @@ public final class MlowDecoderOptions {
     @Override
     public boolean equals(Object object) {
         return object instanceof MlowDecoderOptions other && sampleRate == other.sampleRate
-                && postfilterMode == other.postfilterMode && cutoff == other.cutoff
+                && channels == other.channels && postfilterMode == other.postfilterMode && cutoff == other.cutoff
                 && neuralBitrate == other.neuralBitrate && neuralMargin == other.neuralMargin;
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(sampleRate, postfilterMode, cutoff, neuralBitrate, neuralMargin);
+        return Objects.hash(sampleRate, channels, postfilterMode, cutoff, neuralBitrate, neuralMargin);
     }
 
     @Override
     public String toString() {
-        return "MlowDecoderOptions[sampleRate=" + sampleRate + ", postfilterMode=" + postfilterMode + ", cutoff="
-                + cutoff + ", neuralBitrate=" + neuralBitrate + ", neuralMargin=" + neuralMargin + "]";
+        return "MlowDecoderOptions[sampleRate=" + sampleRate + ", channels=" + channels + ", postfilterMode="
+                + postfilterMode + ", cutoff=" + cutoff + ", neuralBitrate=" + neuralBitrate + ", neuralMargin="
+                + neuralMargin + "]";
     }
 
     /**
@@ -154,6 +173,7 @@ public final class MlowDecoderOptions {
      */
     public static final class Builder {
         private int sampleRate = 16000;
+        private int channels = 1;
         private int postfilterMode = 3;
         private int cutoff = 24000;
         private int neuralBitrate = 15000;
@@ -174,6 +194,21 @@ public final class MlowDecoderOptions {
                 throw new IllegalArgumentException("unsupported MLow output rate: " + sampleRate);
             }
             this.sampleRate = sampleRate;
+            return this;
+        }
+
+        /**
+         * Sets the output channels; see {@link MlowDecoderOptions#channels()}.
+         *
+         * @param channels 1 or 2
+         * @return this builder
+         * @throws IllegalArgumentException if {@code channels} is neither 1 nor 2
+         */
+        public Builder channels(int channels) {
+            if (channels != 1 && channels != 2) {
+                throw new IllegalArgumentException("output channels " + channels + " is neither 1 nor 2");
+            }
+            this.channels = channels;
             return this;
         }
 

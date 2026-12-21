@@ -26,10 +26,14 @@ import java.util.concurrent.TimeUnit;
 @BenchmarkMode(Mode.AverageTime)
 @OutputTimeUnit(TimeUnit.MICROSECONDS)
 public class MlowDecodeBenchmark {
-    /** The stream and the decoder's settings: fixture, output rate, postfilter mode and cutoff. */
+    /**
+     * The stream and the decoder's settings: fixture, output rate, postfilter mode, cutoff, and optionally the output
+     * channels (1 by default).
+     */
     @Param({"wb16k-speech-dtx:16000:3:24000", "fec-speech:48000:1:24000", "swb48k-speech-dtx:48000:0:24000",
             "cutoff-swb48k-12000:16000:3:12000", "switch-swb48k:24000:6:24000", "switch-celt-spike:16000:3:24000",
-            "redundancy-celt-spike:48000:3:24000"})
+            "redundancy-celt-spike:48000:3:24000", "stereo-switch-celt:48000:3:24000:2",
+            "stereo-wb16k:16000:3:24000:1"})
     public String stream;
 
     private byte[][] packets;
@@ -43,9 +47,10 @@ public class MlowDecodeBenchmark {
         var f = stream.split(":");
         packets = FixtureStream.load(f[0]).packets().toArray(new byte[0][]);
         var rate = Integer.parseInt(f[1]);
+        var channels = f.length > 4 ? Integer.parseInt(f[4]) : 1;
         decoder = new MlowDecoder(MlowDecoderOptions.builder().sampleRate(rate).postfilterMode(Integer.parseInt(f[2]))
-                .cutoff(Integer.parseInt(f[3])).build());
-        pcm = new short[rate * 120 / 1000];
+                .cutoff(Integer.parseInt(f[3])).channels(channels).build());
+        pcm = new short[rate * 120 / 1000 * channels];
         span = rate * 60 / 1000;
     }
 

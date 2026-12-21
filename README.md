@@ -12,24 +12,24 @@ and the encoder match the codec shipped in WhatsApp Web bit for bit.
 ## Status
 
 - **Decoder: bit-exact.** Every decoded sample, and the range decoder's final state after every MLow packet, equal
-  those of WhatsApp Web's codec. It decodes MLow packets coded at 16 kHz, or at 32 kHz with a high band, packets of
-  several frames and padded packets (the form constant-bitrate encoders send), the CELT packets an MLow stream may
+  those of WhatsApp Web's codec. It decodes MLow packets coded at 16 kHz, or at 32 kHz with a high band, of one or
+  two coded channels, packets of several frames and padded packets (the form constant-bitrate encoders send), the CELT packets an MLow stream may
   switch to (every bandwidth, 2.5 to 20 ms frames, mono or stereo), and the switches between the two. It conceals
-  lost packets and rebuilds them from in-band FEC. Output is 16-bit or float mono at 8, 16, 24 or 48 kHz.
+  lost packets and rebuilds them from in-band FEC. Output is 16-bit or float, mono or stereo, at 8, 16, 24 or
+  48 kHz.
 - **Encoder: bit-exact.** Every packet, and the range encoder's final state after it, equal those of WhatsApp Web's
-  codec for the same input and the same sequence of settings. Input is mono at 8, 12, 16, 24 or 48 kHz in frames of
-  10, 20, 60 or 120 ms: input up to 16 kHz is coded at 16 kHz, input at 24 or 48 kHz at 32 kHz with a high band.
+  codec for the same input and the same sequence of settings. Input is mono or stereo at 8, 12, 16, 24 or 48 kHz in
+  frames of 10, 20, 60 or 120 ms: input up to 16 kHz is coded at 16 kHz, input at 24 or 48 kHz at 32 kHz with a high
+  band, and stereo as two MLow channels (their mix at low bitrates).
   Output is one MLow packet per frame, with DTX, comfort noise and in-band FEC.
 - **What the comparison covers.** Bit-exactness is checked on the streams of the test fixtures (see
   [How correctness is checked](#how-correctness-is-checked)). Not compared with WhatsApp's codec:
-  - packets the decoder refuses: MLow packets with two coded channels, and malformed packets, some of which
-    WhatsApp's codec would decode (a CELT table of contents inside an MLow packet, which it reads as comfort noise);
+  - packets the decoder refuses: malformed packets, some of which WhatsApp's codec would decode (a CELT table of
+    contents inside an MLow packet, which it reads as comfort noise);
   - payload bytes no fixture holds: arbitrary packets are fuzzed for robustness, not compared;
   - the range decoder's final state after CELT packets and after payloads their frames do not use up exactly;
   - the settings below that are not supported.
 - **Not supported:**
-  - stereo: the encoder is mono, and the decoder refuses MLow packets with two coded channels (it decodes stereo CELT
-    packets, mixed down to mono);
   - CBR padding: the encoder codes variable-size packets only;
   - the decode gain WhatsApp's codec can apply: its two builds apply it differently, so mlow decodes at gain 0; scale
     the output instead;
@@ -111,7 +111,8 @@ play(pcm, samples);
 ```
 
 `decode` returns the packet's duration in samples at the output rate. A malformed packet throws
-`MediaException.Malformed`. Each method has a `float[]` overload, which writes the same samples times `2^-15`.
+`MediaException.Malformed`. With `.channels(2)` the decoder outputs stereo: the arrays hold the samples interleaved,
+left first, so size them for both channels; sizes and return values still count samples per channel. Each method has a `float[]` overload, which writes the same samples times `2^-15`.
 
 ### Lose a packet
 
@@ -156,8 +157,9 @@ for (var offset = 0; offset + encoder.frameSize() <= input.length; offset += enc
 }
 ```
 
-`input` is mono at the options' `sampleRate`, 16 kHz by default, as `short[]` or as `float[]` in `[-1, 1]`. Each
-call codes one frame of `frameSize()` samples into one packet and returns an `MlowEncodeResult`:
+`input` is at the options' `sampleRate`, 16 kHz by default, mono or, with `.channels(2)`, stereo interleaved, as
+`short[]` or as `float[]` in `[-1, 1]`. Each call codes one frame of `frameSize()` samples per channel into one
+packet and returns an `MlowEncodeResult`:
 
 - `bytes()`: the packet's length, from 1 to 1276;
 - `kind()`: `NORMAL` (a coded frame), `COMFORT_NOISE` (a DTX background-noise update, about every 400 ms) or `NONE`
@@ -191,6 +193,7 @@ Options are immutable. Build them with `builder()`, take `defaults()`, or change
 | Option | Values | Default | Effect |
 |---|---|---|---|
 | `sampleRate` | 8000, 16000, 24000, 48000 | 16000 | Output rate; other rates than the coded one are resampled as WhatsApp's codec resamples them |
+| `channels` | 1, 2 | 1 | Output channels: mono averages a packet's two coded channels, stereo gives one coded channel on both sides |
 | `postfilterMode` | 0 to 7 | 3 | LPC postfilter mode, WhatsApp's `decode.mlow_post_filter` setting |
 | `cutoff` | 8000, 12000, 16000, 24000 | 24000 | Low-pass cutoff of packets coded at 32 kHz, WhatsApp's `decode.mlow_dec_cutoff_hz` setting |
 | `neuralBitrate` | 0 and up, bit/s | 15000 | Measured bitrate below which postfilter mode 7 turns on, WhatsApp's `mlow_dnn_pf_activating_bitrate` setting |
@@ -198,15 +201,16 @@ Options are immutable. Build them with `builder()`, take `defaults()`, or change
 
 ### `MlowEncoderOptions`
 
-Every option but the input rate and the frame duration also has a setter on `MlowEncoder` (`setBitrate`,
+Every option but the input rate, the channels and the frame duration also has a setter on `MlowEncoder` (`setBitrate`,
 `setComplexity`, ...) for changes during a voice call. The setters do not change `options()`, which keeps the settings the encoder was created
 with.
 
 | Option | Values | Default | WhatsApp setting |
 |---|---|---|---|
 | `sampleRate` | 8000, 12000, 16000, 24000, 48000 | 16000 | the call's capture rate, fixed for the encoder's life |
+| `channels` | 1, 2 | 1 | the call's channel count, fixed for the encoder's life |
 | `frameDurationMillis` | 10, 20, 60, 120 | 60 | fixed for the encoder's life |
-| `bitrate` | 1 to 51000 bit/s, or `automaticBitrate()` | automatic: `sampleRate + 60000 / ms`, 17000 at 16 kHz and 60 ms | `encode.bitrate` |
+| `bitrate` | 1 to 51000 bit/s, or `automaticBitrate()` | automatic: `channels * sampleRate + 60000 / ms`, 17000 for mono at 16 kHz and 60 ms | `encode.bitrate` |
 | `complexity` | 0 to 10 | 1, as WhatsApp sets it | `encode.complexity` |
 | `inbandFec` | on, off | off | `encode.fec` |
 | `packetLossPercent` | 0 to 100 | 0 | from the call's own loss estimate |
@@ -222,6 +226,10 @@ with.
 - Input at 8 or 12 kHz is resampled to 16 kHz and coded in the 16 kHz layout; input at 24 or 48 kHz is resampled
   to 32 kHz and coded in the 32 kHz layout, with a high band above 8 kHz. `delay()` gives the decoded output's lag:
   80 samples (5 ms) at 16 kHz, 51 at 8 kHz, 67 at 12 kHz, 142 at 24 kHz and 266 at 48 kHz.
+- Stereo input is coded as two MLow channels, each at half the bitrate, above 17999 bit/s; below 14001 bit/s, and
+  after one frame faded toward the mix between the two, the encoder codes the mix of the channels as one, and it
+  returns to two channels above 22000 bit/s. Frames of two coded channels are never DTX frames. Stereo input at
+  48 kHz needs an explicit bitrate.
 - An explicit bitrate below 500 bit/s is coded as 500. 51000 bit/s is the highest bitrate WhatsApp sets; up to it
   every frame is coded as MLow.
 - In-band FEC needs a loss above 0 to code anything.
@@ -250,8 +258,7 @@ flags.
 - **Threads.** Decoders and encoders are not thread-safe: use one per stream, from one thread at a time. Options and
   results are immutable and thread-safe. `MlowToc` and `MlowPackets` are stateless.
 - **Allocation.** Once warm, the array methods allocate nothing: the encoder returns shared result instances.
-- **Malformed input.** A malformed packet throws `MediaException.Malformed`, an MLow packet with two coded channels
-  `MediaException.Unsupported`. Either leaves the decoder as it was. Some packets WhatsApp's codec would misread
+- **Malformed input.** A malformed packet throws `MediaException.Malformed` and leaves the decoder as it was. Some packets WhatsApp's codec would misread
   rather than refuse are malformed here too.
 - **Misuse.** Bad arguments throw `IllegalArgumentException` or `IndexOutOfBoundsException`; a null argument throws
   `NullPointerException`.
@@ -274,7 +281,7 @@ SmaltTraining.train(options);
 ```
 
 The workloads encode and decode synthetic speech in every frame duration, at low and high bitrates and
-complexities, with DTX, in-band FEC, lost packets and the postfilter. An application that does not train never
+complexities, at 16 and 48 kHz, mono and stereo, with DTX, in-band FEC, lost packets and the postfilter. An application that does not train never
 loads `MlowTraining` and does not need `smalt-aot`. Smalt's
 [`smalt-aot`](https://github.com/Auties00/Smalt/blob/master/aot/README.md) explains how to record and use the
 cache.
@@ -290,12 +297,13 @@ SHA-256 in `oracle/builds.tsv`, derive every fixture, and a fixture is kept only
 The tests compare mlow with those records, bit for bit:
 
 - **every stage** of the decoder and the encoder, against its probe records;
-- **end to end**, every decoded sample of 158 fixtures, every packet and encoder final range of the 142 that are MLow
-  streams of one encoder, and the decoder's final range after the MLow packets of 26 of the 158: both coded layouts,
-  every frame duration and output rate, complexities 0 to 10, DTX and comfort noise, in-band FEC, lost packets, every
-  postfilter mode and cutoff, CELT packets in every bandwidth and frame duration, mono and stereo, and the switches,
-  packets of several frames and padded packets, payloads longer or shorter than their frames, settings changed
-  mid-stream and small packet buffers. Packets the module's encoder does not make (padded and several-frame packets,
+- **end to end**, every decoded sample of 167 fixtures, every packet and encoder final range of the 149 that are MLow
+  streams of one encoder, and the decoder's final range after the MLow packets of 33 of the 167: both coded layouts,
+  every input rate, frame duration and output rate, complexities 0 to 10, DTX and comfort noise, in-band FEC, lost
+  packets, every postfilter mode and cutoff, one and two coded channels into mono and stereo output with the switches
+  between them, CELT packets in every bandwidth and frame duration, mono and stereo, and the switches, packets of
+  several frames and padded packets, payloads longer or shorter than their frames, settings changed mid-stream and
+  small packet buffers. Packets the module's encoder does not make (padded and several-frame packets,
   changed payloads) are given to both builds as bytes.
 
 
