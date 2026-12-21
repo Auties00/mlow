@@ -1,0 +1,12 @@
+# Request 4094, the loss percentage at or below which the Opus layer's FEC decision (libopus's decide_fec, whose
+# threshold is fixed at 5 there) gives up instead of narrowing the bandwidth: fec-speech's stream with 4094 = 50 at
+# 10 percent loss, then 4094 = 1 from packet 20 and 4094 = 100 at 30 percent loss from packet 40. The decision does
+# not reach the MLow encoder: the packets equal those of the same requests without 4094. Decoded at 16 kHz, plain
+# and recovered
+signal = speech seed=14 seconds=4
+encoder.ctl = 4024=3001 4012=1 4010=9 4002=16000 4016=0 4022=1 4050=1 4076=1 4014=10 4094=50
+encoder.schedule = 20:4094=1 40:4094=100 4014=30
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+decode = fec 7 3

@@ -55,8 +55,8 @@ class PacketEncoderTest {
     static final String CELT_BITRATE = "(?s).*4002=(5[2-9]|[6-9][0-9]|[1-9][0-9]{2})[0-9]{3}.*";
 
     /**
-     * {@return the derivation recipes of single-rate MLow streams: an encoder, no rate switch, no appended bytes, no
-     * bitrate beyond the MLow mode}
+     * {@return the derivation recipes of single-rate MLow streams: an encoder, no rate switch, no appended or given
+     * bytes, no bitrate beyond the MLow mode}
      */
     static Stream<String> streams() throws Exception {
         var out = new ArrayList<String>();
@@ -66,7 +66,8 @@ class PacketEncoderTest {
                 continue;
             }
             var text = Files.readString(EncoderRecipe.RECIPES.resolve(name + ".recipe"));
-            var single = !text.contains("encoder.switch") && !text.contains("encoder.append") && !text.contains("kind");
+            var single = !text.contains("encoder.switch") && !text.contains("encoder.append")
+                    && !text.contains("decoder.packet") && !text.contains("kind");
             if (text.contains("encoder.ctl") && single && !text.matches(CELT_BITRATE)) {
                 out.add(name);
             }

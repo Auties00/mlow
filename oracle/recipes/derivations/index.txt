@@ -149,3 +149,13 @@ cap-f60-20
 cap-f60-100
 cap-f10-30
 cap-f20-2
+multiframe-cbr
+multiframe-joined
+consumed-edge
+celt-f2.5
+celt-bands
+celt-stereo
+pf-swblr-m7-thr
+pf-swblr-m7-wrap
+fec-r4094
+celt-padded

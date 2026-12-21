@@ -50,14 +50,18 @@ record EncoderRecipe(int rate, int frameMs, List<int[]> requests, Map<Integer, L
                 case "encoder.max_bytes" -> maxBytes = Integer.parseInt(value);
                 case "encoder.ctl" -> requests.addAll(requests(value));
                 case "encoder.schedule" -> {
+                    // "P:R=V" starts the requests before packet P; a bare "R=V" adds to the same packet.
+                    var packet = -1;
                     for (var item : value.split("\\s+")) {
                         var colon = item.indexOf(':');
-                        var packet = Integer.parseInt(item.substring(0, colon));
+                        if (colon >= 0) {
+                            packet = Integer.parseInt(item.substring(0, colon));
+                        }
                         schedule.computeIfAbsent(packet, k -> new ArrayList<>())
                                 .addAll(requests(item.substring(colon + 1)));
                     }
                 }
-                case "encoder.switch", "encoder.append" ->
+                case "encoder.switch", "encoder.append", "decoder.packet", "signal.right" ->
                         throw new IllegalArgumentException(name + ": " + key + " is not supported");
                 default -> {
                 }
@@ -141,6 +145,9 @@ record EncoderRecipe(int rate, int frameMs, List<int[]> requests, Map<Integer, L
             case 4080 -> e.dtxHangover(value);
             case 4082 -> e.fecBitrate(value);
             case 4090 -> e.vadThreshold(value);
+            // The Opus layer's FEC decision threshold (spec/encoder/settings.md): no effect on the MLow packets.
+            case 4094 -> {
+            }
             default -> throw new IllegalArgumentException("request " + request);
         }
     }

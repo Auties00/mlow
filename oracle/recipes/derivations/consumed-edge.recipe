@@ -1,0 +1,13 @@
+# The consumption check at its edges: payloads that their frames use up to within 0 to 4 bytes decode, others give
+# silence. Speech in 20 ms packets at 16 kbps, DTX off, with 1 to 6 bytes appended to some packets (SplitMix64
+# bytes; from 3 surplus bytes on, 17 bits are left for a CELT redundancy frame) and 1 to 7 bytes dropped from the end
+# of others (the decoder reads zeros past the end). Decoded at 16 and 48 kHz, plain and with losses
+signal = speech seed=2 seconds=1.4
+encoder.frame_ms = 20
+encoder.ctl = 4024=3001 4012=0 4010=9 4002=16000 4016=0 4022=1 4050=1 4076=1
+encoder.append = 8:-4 13:1 15:2 16:3 18:4 19:5 21:1 22:2 25:4 29:6 33:-1 35:-2 36:-3 37:-4 39:-5 40:-6 41:-7 54:3
+decoder.rate = 16000
+decoder.rate = 48000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3

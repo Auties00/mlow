@@ -34,10 +34,16 @@ class MlowDecoderTest {
 
     private static void arrayPass(String recipe, String passName, int mode, boolean floats, int rate, int cutoff)
             throws Exception {
+        arrayPass(recipe, passName, floats,
+                MlowDecoderOptions.builder().postfilterMode(mode).sampleRate(rate).cutoff(cutoff).build());
+    }
+
+    private static void arrayPass(String recipe, String passName, boolean floats, MlowDecoderOptions options)
+            throws Exception {
         var stream = FixtureStream.load(recipe);
-        var pass = stream.passes().get(rate + " " + passName);
-        var decoder = new MlowDecoder(MlowDecoderOptions.builder().postfilterMode(mode).sampleRate(rate)
-                .cutoff(cutoff).build());
+        var pass = stream.passes().get(options.sampleRate() + " " + passName);
+        assertTrue(pass != null, recipe + " has no pass " + options.sampleRate() + " " + passName);
+        var decoder = new MlowDecoder(options);
         var span = pass.outputs().getFirst().pcm().length;
         var shorts = new short[5760];
         var pcm = new float[5760];
@@ -221,6 +227,81 @@ class MlowDecoderTest {
             arrayPass("celt-f10", spec.substring(colon + 1), 3, true, rate);
         }
 
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"16000:plain", "16000:every 7 3", "16000:fec 7 3", "48000:plain", "48000:every 7 3",
+                "48000:fec 7 3"})
+        @DisplayName("packets of several frames and padded packets: build nov's packets in constant bitrate, and "
+                + "frames framed by hand")
+        void severalFrames(String spec) throws Exception {
+            var colon = spec.indexOf(':');
+            var rate = Integer.parseInt(spec.substring(0, colon));
+            for (var recipe : new String[]{"multiframe-cbr", "multiframe-joined"}) {
+                arrayPass(recipe, spec.substring(colon + 1), 3, false, rate);
+                arrayPass(recipe, spec.substring(colon + 1), 3, true, rate);
+            }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"16000:plain", "16000:every 7 3", "48000:plain", "48000:every 7 3"})
+        @DisplayName("payloads 1 to 6 bytes longer, or 1 to 7 bytes shorter, than their frames use")
+        void consumption(String spec) throws Exception {
+            var colon = spec.indexOf(':');
+            arrayPass("consumed-edge", spec.substring(colon + 1), 3, false, Integer.parseInt(spec.substring(0, colon)));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"16000:plain", "16000:gaps 7 3 2.5,5", "16000:every 7 3", "48000:plain",
+                "48000:gaps 7 3 2.5,5", "48000:every 7 3"})
+        @DisplayName("CELT in 2.5 ms frames, with losses of 2.5 and 5 ms and of whole packets")
+        void celtShortest(String spec) throws Exception {
+            var colon = spec.indexOf(':');
+            var rate = Integer.parseInt(spec.substring(0, colon));
+            arrayPass("celt-f2.5", spec.substring(colon + 1), 3, false, rate);
+            arrayPass("celt-f2.5", spec.substring(colon + 1), 3, true, rate);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(ints = {8000, 16000, 24000, 48000})
+        @DisplayName("CELT in narrowband, wideband, super-wideband and fullband, plain and with losses")
+        void celtBands(int rate) throws Exception {
+            arrayPass("celt-bands", "plain", 3, false, rate);
+            arrayPass("celt-bands", "every 7 3", 3, false, rate);
+            arrayPass("celt-bands", "every 7 3", 3, true, rate);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(ints = {16000, 48000})
+        @DisplayName("CELT packets of several frames with padding")
+        void celtPadded(int rate) throws Exception {
+            arrayPass("celt-padded", "plain", 3, false, rate);
+            arrayPass("celt-padded", "every 7 3", 3, false, rate);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(ints = {16000, 48000})
+        @DisplayName("stereo CELT, and switches between mono and stereo CELT, decoded to mono")
+        void celtStereo(int rate) throws Exception {
+            arrayPass("celt-stereo", "plain", 3, false, rate);
+            arrayPass("celt-stereo", "every 7 3", 3, false, rate);
+            arrayPass("celt-stereo", "every 7 3", 3, true, rate);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"pf-swblr-m7-thr:20000:5000", "pf-swblr-m7-wrap:2147483647:2",
+                "pf-swblr-m7-hyst:15000:2000"})
+        @DisplayName("mode 7's bitrate and margin options equal the module's requests 4096 and 4098")
+        void neuralThresholds(String spec) throws Exception {
+            var f = spec.split(":");
+            var options = MlowDecoderOptions.builder().sampleRate(48000).postfilterMode(7)
+                    .neuralBitrate(Integer.parseInt(f[1])).neuralMargin(Integer.parseInt(f[2])).build();
+            arrayPass(f[0], "plain", false, options);
+            arrayPass(f[0], "every 7 3", false, options);
+            arrayPass(f[0], "every 7 3", true, options);
+            if (f[0].endsWith("wrap")) {
+                arrayPass(f[0], "gaps 7 3 2.5,7.5,20", false, options);
+            }
+        }
+
         @ParameterizedTest(name = "mode {0}")
         @ValueSource(ints = {0, 1, 6})
         @DisplayName("the postfilter option on the 32 kHz layout")
@@ -300,6 +381,115 @@ class MlowDecoderTest {
             decoder.poll();
             decoder.poll();
             decoder.decode(new Packet(0, stream.packets().get(1), 0, 0, Packet.UNKNOWN_DURATION, true));
+        }
+    }
+
+    @Nested
+    @DisplayName("packets of several frames")
+    class SeveralFrames {
+        // Frames the module's packets of one frame carry, framed as one packet: a first byte with bits 7 and 1 set
+        // and the first frame's rate, layout and duration bits, the count byte, the padding lengths, the lengths of
+        // all frames but the last, the frames, then the padding.
+        static byte[] join(int padding, byte[]... frames) {
+            var out = new java.io.ByteArrayOutputStream();
+            out.write(frames[0][0] & 0x3D | 0x82);
+            out.write(frames.length | (padding > 0 ? 0x40 : 0));
+            if (padding > 0) {
+                var left = padding;
+                while (left >= 254) {
+                    out.write(255);
+                    left -= 254;
+                }
+                out.write(left);
+            }
+            for (var f = 0; f < frames.length - 1; f++) {
+                var size = frames[f].length;
+                if (size < 252) {
+                    out.write(size);
+                } else {
+                    out.write(252 + (size - 252 & 3));
+                    out.write(size - 252 >> 2);
+                }
+            }
+            for (var frame : frames) {
+                out.writeBytes(frame);
+            }
+            for (var i = 0; i < padding; i++) {
+                out.write(i * 37 + 11);
+            }
+            return out.toByteArray();
+        }
+
+        // Decodes a stream twice: one decoder takes every packet alone, the other runs of `group` packets with the
+        // same duration joined into one packet (with `padding` bytes); the outputs must be equal sample for sample.
+        static void compare(String recipe, int rate, int group, int padding) throws Exception {
+            var packets = FixtureStream.load(recipe).packets();
+            var options = MlowDecoderOptions.builder().sampleRate(rate).build();
+            var single = new MlowDecoder(options);
+            var joined = new MlowDecoder(options);
+            // Each decode call needs room for 120 ms after its offset.
+            var want = new short[2 * 5760];
+            var got = new short[5760];
+            var framed = 0;
+            for (var p = 0; p < packets.size(); ) {
+                var run = 1;
+                // A packet holds at most 120 ms.
+                var most = Math.min(group, 120 / durationMs(packets.get(p)));
+                while (run < most && p + run < packets.size() && mlow(packets.get(p + run))
+                        && durationMs(packets.get(p + run)) == durationMs(packets.get(p))) {
+                    run++;
+                }
+                if (!mlow(packets.get(p)) || (run == 1 && padding == 0)) {
+                    var packet = packets.get(p);
+                    var n = single.decode(packet, 0, packet.length, want, 0);
+                    assertEquals(n, joined.decode(packet, 0, packet.length, got, 0));
+                    assertArrayEquals(Arrays.copyOf(want, n), Arrays.copyOf(got, n), recipe + " packet " + p);
+                    p++;
+                    continue;
+                }
+                var n = 0;
+                for (var k = 0; k < run; k++) {
+                    var packet = packets.get(p + k);
+                    n += single.decode(packet, 0, packet.length, want, n);
+                }
+                var packet = join(padding, packets.subList(p, p + run).toArray(new byte[0][]));
+                assertEquals(run, MlowPackets.frames(packet, 0, packet.length));
+                assertEquals(n, joined.decode(packet, 0, packet.length, got, 0), recipe + " packets " + p);
+                assertArrayEquals(Arrays.copyOf(want, n), Arrays.copyOf(got, n), recipe + " packets " + p);
+                framed++;
+                p += run;
+            }
+            assertTrue(framed > 10, recipe + ": " + framed + " packets of several frames");
+        }
+
+        private static boolean mlow(byte[] packet) {
+            return packet.length > 0 && (packet[0] & 0xFF) < 0xC0;
+        }
+
+        private static int durationMs(byte[] packet) {
+            return new int[]{10, 20, 60, 120}[(packet[0] >>> 3) & 3];
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"f20-speech-dtx:16000", "f10-wb-speech:16000", "fec-speech:16000",
+                "lr8k-speech-dtx:16000", "f10-swb-speech:48000", "f20-swb-speech:24000", "switch-swb48k:48000",
+                "redundancy-celt-spike:16000", "wb16k-speech-dtx:8000"})
+        @DisplayName("decode to what their frames decode to one packet at a time")
+        void frames(String spec) throws Exception {
+            var colon = spec.indexOf(':');
+            var rate = Integer.parseInt(spec.substring(colon + 1));
+            for (var group : new int[]{2, 3, 6}) {
+                compare(spec.substring(0, colon), rate, group, 0);
+            }
+        }
+
+        @ParameterizedTest(name = "{0} bytes")
+        @ValueSource(ints = {1, 2, 253, 254, 255, 600})
+        @DisplayName("with padding decode to what their frames decode to")
+        void padded(int padding) throws Exception {
+            compare("f20-speech-dtx", 16000, 1, padding);
+            compare("f20-speech-dtx", 16000, 3, padding);
+            compare("fec-speech", 16000, 2, padding);
         }
     }
 
@@ -491,6 +681,16 @@ class MlowDecoderTest {
             assertThrows(IllegalArgumentException.class, () -> MlowDecoderOptions.builder().sampleRate(44100));
             assertThrows(IllegalArgumentException.class, () -> MlowDecoderOptions.builder().postfilterMode(8));
             assertThrows(IllegalArgumentException.class, () -> MlowDecoderOptions.builder().cutoff(20000));
+            assertThrows(IllegalArgumentException.class, () -> MlowDecoderOptions.builder().neuralBitrate(-1));
+            assertThrows(IllegalArgumentException.class, () -> MlowDecoderOptions.builder().neuralMargin(-1));
+            var neural = MlowDecoderOptions.builder().neuralBitrate(20000).neuralMargin(5000).build();
+            assertEquals(neural, neural.toBuilder().build());
+            assertEquals(neural.hashCode(), neural.toBuilder().build().hashCode());
+            assertTrue(!neural.equals(MlowDecoderOptions.defaults()));
+            assertTrue(!neural.equals(neural.toBuilder().neuralMargin(2000).build()));
+            assertEquals(15000, MlowDecoderOptions.defaults().neuralBitrate());
+            assertEquals(2000, MlowDecoderOptions.defaults().neuralMargin());
+            assertThrows(IllegalArgumentException.class, () -> new MlowDecoder(neural).copyFrom(decoder));
             assertSame(MlowDecoderOptions.defaults(), new MlowDecoder().options());
         }
     }

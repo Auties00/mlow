@@ -254,7 +254,7 @@ class FrameDecoderTest {
     }
 
     @Test
-    @DisplayName("a lost span below 10 ms is silence (spec reading, no module fixture)")
+    @DisplayName("a lost span below 10 ms is silence")
     void shortLoss() throws Exception {
         var stream = FixtureStream.load("wb16k-speech-nodtx");
         var decoder = new FrameDecoder();
@@ -274,8 +274,7 @@ class FrameDecoderTest {
     }
 
     @Test
-    @DisplayName("a payload with bytes past what its frames consume decodes to silence (spec reading, no module "
-            + "fixture)")
+    @DisplayName("a payload with bytes past what its frames consume decodes to silence")
     void unconsumed() throws Exception {
         var stream = FixtureStream.load("wb16k-speech-nodtx");
         var toc = new Toc();

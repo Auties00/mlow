@@ -96,6 +96,27 @@
       "file_sha256": "39be5494c2ac2c38f42ce078add558df4c8e2553a2cc500280a9ebab60fc6e80"
     },
     {
+      "recipe": "celt-bands",
+      "file": "celt-bands.mlfx.gz",
+      "recipe_sha256": "d39dc27a66d21e187e9286a3f325504cb7dd1e09ca1798369c894db6c624ce7c",
+      "payload_sha256": "65475930c08803da392e90615a9bb68778becc170acf2e01f96998555157cc09",
+      "payload_bytes": 840579,
+      "identical_on": ["nov", "sep"],
+      "signal": "speech seed=11 seconds=2",
+      "input_sha256": "c0110ce3bd53f7bc083d814be8048a04774d1dda515e1fb03475433215becb35",
+      "packets": 100,
+      "tocs": {
+        "0xcc": 25,
+        "0xdc": 25,
+        "0xec": 25,
+        "0xfc": 25
+      },
+      "probe_records": 0,
+      "packet_bytes": 16309,
+      "decoded_samples": 384000,
+      "file_sha256": "65475930c08803da392e90615a9bb68778becc170acf2e01f96998555157cc09"
+    },
+    {
       "recipe": "celt-f10",
       "file": "celt-f10.mlfx.gz",
       "recipe_sha256": "a2391a7a3e9132b2b239de50d2de8202ab8e6443a9f46f54a6ee5674fd270c43",
@@ -114,6 +135,24 @@
       "file_sha256": "2bcd72332f7e6cc38fae7fefd9cd684329e2938630a3464745d7b33b883624f3"
     },
     {
+      "recipe": "celt-f2.5",
+      "file": "celt-f2.5.mlfx.gz",
+      "recipe_sha256": "ced845c268aa8e3a2984dc2beaa8b7d4bbcbc87466436b693f5ea885deb86c49",
+      "payload_sha256": "7b831c5210f396ef88c8cb3fa9d507bd7b7b30e723679b00cbbcde95768dbe9b",
+      "payload_bytes": 507377,
+      "identical_on": ["nov", "sep"],
+      "signal": "spike seed=5 seconds=1",
+      "input_sha256": "5fe7a6e69681578396cc1da12085ae63461482019f5586dacc72e0ff64f5326c",
+      "packets": 400,
+      "tocs": {
+        "0xd0": 400
+      },
+      "probe_records": 0,
+      "packet_bytes": 8382,
+      "decoded_samples": 196480,
+      "file_sha256": "7b831c5210f396ef88c8cb3fa9d507bd7b7b30e723679b00cbbcde95768dbe9b"
+    },
+    {
       "recipe": "celt-f5",
       "file": "celt-f5.mlfx.gz",
       "recipe_sha256": "8b4eefdea5d552aad1c69dd432fd15f253832d2619daffc2491a2209746ec624",
@@ -130,6 +169,28 @@
       "packet_bytes": 16401,
       "decoded_samples": 62840,
       "file_sha256": "f9a8b1e05686d50c54fbcd7a1396a0130a696d0da3b25ea49a6b2ed9290f8290"
+    },
+    {
+      "recipe": "celt-padded",
+      "file": "celt-padded.mlfx.gz",
+      "recipe_sha256": "63964655464ff9bdc2142369094e1687016864d3c6b774a688d71eb52722508b",
+      "payload_sha256": "a55bd8efd7cf39f5ceac521342f80bd5ff3d4b6fec4fa4506cf954bb3af2b171",
+      "payload_bytes": 1945101,
+      "identical_on": ["nov", "sep"],
+      "signal": "spike seed=1 seconds=6.6",
+      "input_sha256": "9a0d28acb437e3cd198d307523ec4fcc303122468c31de6d6b14cbb6eeaaa1e6",
+      "packets": 110,
+      "tocs": {
+        "0x10": 9,
+        "0x12": 6,
+        "0x50": 68,
+        "0x90": 3,
+        "0xdd": 24
+      },
+      "probe_records": 0,
+      "packet_bytes": 29627,
+      "decoded_samples": 844800,
+      "file_sha256": "a55bd8efd7cf39f5ceac521342f80bd5ff3d4b6fec4fa4506cf954bb3af2b171"
     },
     {
       "recipe": "celt-spike-64k",
@@ -174,6 +235,47 @@
       "packet_bytes": 17956,
       "decoded_samples": 1056000,
       "file_sha256": "855af408f7dd3188dd22b89364f764252f253999d4a69f96faeff06d68001b6b"
+    },
+    {
+      "recipe": "celt-stereo",
+      "file": "celt-stereo.mlfx.gz",
+      "recipe_sha256": "ac73413f8bba64f13584618907f2d9fe3e9295bb0433474bf64726c4cc1fe9ec",
+      "payload_sha256": "0d65e1bd9d27ce86b33c627a416f9a40611abf75f58f508d15cbae76f9c3d10f",
+      "payload_bytes": 669727,
+      "identical_on": ["nov", "sep"],
+      "signal": "speech seed=7 seconds=2",
+      "input_sha256": "bb6b8772914cd065103089043465c3822c47c0bb0590b58a89aaa630db75c4c2",
+      "packets": 100,
+      "tocs": {
+        "0xdc": 15,
+        "0xde": 45,
+        "0xee": 28,
+        "0xfe": 12
+      },
+      "probe_records": 0,
+      "packet_bytes": 16318,
+      "decoded_samples": 256000,
+      "file_sha256": "0d65e1bd9d27ce86b33c627a416f9a40611abf75f58f508d15cbae76f9c3d10f"
+    },
+    {
+      "recipe": "consumed-edge",
+      "file": "consumed-edge.mlfx.gz",
+      "recipe_sha256": "3018f51773d0eda8bae61aa73926b14458c35eff5fd5e453417e73322cc24f07",
+      "payload_sha256": "3ea0d74c15bb2b6016a3565b9aa218255b4e33fc720625a515fa3f953ae69b76",
+      "payload_bytes": 414397,
+      "identical_on": ["nov", "sep"],
+      "signal": "speech seed=2 seconds=1.4",
+      "input_sha256": "7de295a5443e2e5338c4815a0bbb0b9a2b68dee28008c33bb4d681f464968cba",
+      "packets": 70,
+      "tocs": {
+        "0x08": 11,
+        "0x0a": 9,
+        "0x48": 50
+      },
+      "probe_records": 0,
+      "packet_bytes": 1720,
+      "decoded_samples": 179200,
+      "file_sha256": "3ea0d74c15bb2b6016a3565b9aa218255b4e33fc720625a515fa3f953ae69b76"
     },
     {
       "recipe": "cutoff-swb48k-12000",
@@ -1334,6 +1436,31 @@
       "file_sha256": "05e7ffb0e2021f23908d96fe8318819a9704c6e6934de8135b7f35919c029a54"
     },
     {
+      "recipe": "fec-r4094",
+      "file": "fec-r4094.mlfx.gz",
+      "recipe_sha256": "b2f913502ca884e958d083f96f85efa021602c84e18d7d7cbc41d9e6e44fe9c3",
+      "payload_sha256": "7be6e3b8ef01f9acd9373e1a9d4c17cab50f6dcece6d4405a06bf4622db98fda",
+      "payload_bytes": 392925,
+      "identical_on": ["nov", "sep"],
+      "signal": "speech seed=14 seconds=4",
+      "input_sha256": "4c4dbcefebd1ecc29255a14fc43708cc8b82a3db7573390dcd2492ebbfcadb0f",
+      "packets": 66,
+      "tocs": {
+        "0x10": 4,
+        "0x12": 3,
+        "0x14": 5,
+        "0x16": 1,
+        "0x50": 3,
+        "0x52": 30,
+        "0x54": 2,
+        "0x56": 18
+      },
+      "probe_records": 0,
+      "packet_bytes": 6149,
+      "decoded_samples": 126720,
+      "file_sha256": "7be6e3b8ef01f9acd9373e1a9d4c17cab50f6dcece6d4405a06bf4622db98fda"
+    },
+    {
       "recipe": "fec-speech",
       "file": "fec-speech.mlfx.gz",
       "recipe_sha256": "33dae65fa5f56c0a2cdab7ea5238061b5396ae7ac1996511282d382e55d6cc62",
@@ -1457,6 +1584,48 @@
       "file_sha256": "f83abe30294549a6474962ad96e8653a77a1fdc645534fdd78f3eb3f28c7c7b6",
       "probes_file": "lr8k-speech-dtx.probes.mlfx.gz",
       "probes_sha256": "4be46016884883e73bce7a70bdb9119ce647225617a45404f3bbaf6086275c82"
+    },
+    {
+      "recipe": "multiframe-cbr",
+      "file": "multiframe-cbr.mlfx.gz",
+      "recipe_sha256": "0daece345ef68adea751dcb09592dfdeef3641616173690982239de275e99e3f",
+      "payload_sha256": "41658dc9705a6f579f3b9472f22e6ae90c7be24b33366c13b97a819bdd16c883",
+      "payload_bytes": 599208,
+      "identical_on": ["nov", "sep"],
+      "signal": "speech seed=2 seconds=1.4",
+      "input_sha256": "7de295a5443e2e5338c4815a0bbb0b9a2b68dee28008c33bb4d681f464968cba",
+      "packets": 70,
+      "tocs": {
+        "0x8a": 70
+      },
+      "probe_records": 0,
+      "packet_bytes": 3500,
+      "decoded_samples": 268800,
+      "file_sha256": "41658dc9705a6f579f3b9472f22e6ae90c7be24b33366c13b97a819bdd16c883"
+    },
+    {
+      "recipe": "multiframe-joined",
+      "file": "multiframe-joined.mlfx.gz",
+      "recipe_sha256": "1bd4a8edb58cf2993d6b9dfaba3b68e59604912b495dfa2c68d893372fb0a3fd",
+      "payload_sha256": "9e58e817920720a566c1ce3839dbc8bc20e634d5c99be99ecc2f6e42dccbd905",
+      "payload_bytes": 1032840,
+      "identical_on": ["nov", "sep"],
+      "signal": "speech seed=31 seconds=2",
+      "input_sha256": "03055fb474d6259d713a4369cd856febb4e215f72009481c211a76c4735a2186",
+      "packets": 100,
+      "tocs": {
+        "0x08": 10,
+        "0x0a": 4,
+        "0x48": 1,
+        "0x4a": 71,
+        "0x88": 2,
+        "0x8a": 11,
+        "0xb2": 1
+      },
+      "probe_records": 0,
+      "packet_bytes": 5370,
+      "decoded_samples": 472320,
+      "file_sha256": "9e58e817920720a566c1ce3839dbc8bc20e634d5c99be99ecc2f6e42dccbd905"
     },
     {
       "recipe": "pf-lr8k-m0",
@@ -1836,6 +2005,52 @@
       "packet_bytes": 4675,
       "decoded_samples": 380160,
       "file_sha256": "d1f5087a76b68bce7143762b03604691874c2d0fa1d34e7a2b04d1dec21508c5"
+    },
+    {
+      "recipe": "pf-swblr-m7-thr",
+      "file": "pf-swblr-m7-thr.mlfx.gz",
+      "recipe_sha256": "6ff1c84b2429dc4512d0bd7eac494a791793a0d3c5712762f91dc9e3b44a3985",
+      "payload_sha256": "0ea8473dd2f4ad758ac2553c1b26d9da9a1a08cec61d958a5372c268d5ef813d",
+      "payload_bytes": 1747664,
+      "identical_on": ["nov", "sep"],
+      "signal": "speech seed=41 seconds=6",
+      "input_sha256": "01672b41db9400bba26aca877ce8c824d9f727559c3887e52b822e053df7a0b9",
+      "packets": 100,
+      "tocs": {
+        "0x30": 2,
+        "0x32": 1,
+        "0x34": 4,
+        "0x36": 2,
+        "0x70": 42,
+        "0x74": 49
+      },
+      "probe_records": 0,
+      "packet_bytes": 11736,
+      "decoded_samples": 576000,
+      "file_sha256": "0ea8473dd2f4ad758ac2553c1b26d9da9a1a08cec61d958a5372c268d5ef813d"
+    },
+    {
+      "recipe": "pf-swblr-m7-wrap",
+      "file": "pf-swblr-m7-wrap.mlfx.gz",
+      "recipe_sha256": "8cdb82dba235cc13140b87de99f25796e7c65db173400c130b3c820bf3cb55d8",
+      "payload_sha256": "a642564b2ed35808e79f749e5f22649e9484868e6937cc96e4ed7b0caa891a8a",
+      "payload_bytes": 2258242,
+      "identical_on": ["nov", "sep"],
+      "signal": "speech seed=41 seconds=6",
+      "input_sha256": "01672b41db9400bba26aca877ce8c824d9f727559c3887e52b822e053df7a0b9",
+      "packets": 100,
+      "tocs": {
+        "0x30": 2,
+        "0x32": 1,
+        "0x34": 4,
+        "0x36": 2,
+        "0x70": 42,
+        "0x74": 49
+      },
+      "probe_records": 0,
+      "packet_bytes": 11736,
+      "decoded_samples": 829920,
+      "file_sha256": "a642564b2ed35808e79f749e5f22649e9484868e6937cc96e4ed7b0caa891a8a"
     },
     {
       "recipe": "pf-swblr8k-m1",

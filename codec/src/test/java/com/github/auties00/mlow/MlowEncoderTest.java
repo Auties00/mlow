@@ -77,10 +77,15 @@ class MlowEncoderTest {
                     case "encoder.max_bytes" -> maxBytes = Integer.parseInt(value);
                     case "encoder.ctl" -> requests.addAll(requests(value));
                     case "encoder.schedule" -> {
+                        // "P:R=V" starts the requests before packet P; a bare "R=V" adds to the same packet.
+                        var packet = -1;
                         for (var item : value.split("\\s+")) {
                             var colon = item.indexOf(':');
-                            schedule.computeIfAbsent(Integer.parseInt(item.substring(0, colon)),
-                                    k -> new ArrayList<>()).addAll(requests(item.substring(colon + 1)));
+                            if (colon >= 0) {
+                                packet = Integer.parseInt(item.substring(0, colon));
+                            }
+                            schedule.computeIfAbsent(packet, k -> new ArrayList<>())
+                                    .addAll(requests(item.substring(colon + 1)));
                         }
                     }
                     default -> {
@@ -115,6 +120,9 @@ class MlowEncoderTest {
                     case 4080 -> builder.dtxHangoverMillis(r[1]);
                     case 4082 -> builder.fecBitrate(r[1]);
                     case 4090 -> builder.vadThreshold(r[1]);
+                    // The Opus layer's FEC decision threshold: no effect on the MLow packets.
+                    case 4094 -> {
+                    }
                     default -> unless(false, PUBLIC_API,
                             name + ": request " + r[0] + " is not a setting of the public API");
                 }
@@ -141,7 +149,8 @@ class MlowEncoderTest {
         private static boolean settable(int request) {
             return switch (request) {
                 // 4002 takes a bitrate or OPUS_AUTO; no recipe uses OPUS_BITRATE_MAX, which the API does not offer.
-                case 4002, 4010, 4012, 4014, 4016, 4060, 4062, 4066, 4068, 4080, 4082, 4090 -> true;
+                // 4094, the Opus layer's FEC decision threshold, has no effect on the MLow packets.
+                case 4002, 4010, 4012, 4014, 4016, 4060, 4062, 4066, 4068, 4080, 4082, 4090, 4094 -> true;
                 default -> false;
             };
         }
@@ -168,6 +177,8 @@ class MlowEncoderTest {
                     case 4080 -> e.setDtxHangoverMillis(r[1]);
                     case 4082 -> e.setFecBitrate(r[1]);
                     case 4090 -> e.setVadThreshold(r[1]);
+                    case 4094 -> {
+                    }
                     default -> throw new IllegalArgumentException("request " + r[0]);
                 }
             }
@@ -184,8 +195,8 @@ class MlowEncoderTest {
     }
 
     /**
-     * {@return the derivation recipes of single-rate MLow streams: an encoder, no rate switch, no appended bytes, no
-     * bitrate beyond the MLow mode}
+     * {@return the derivation recipes of single-rate MLow streams: an encoder, no rate switch, no appended or given
+     * bytes, no bitrate beyond the MLow mode}
      */
     static Stream<String> streams() throws Exception {
         var out = new ArrayList<String>();
@@ -196,7 +207,7 @@ class MlowEncoderTest {
             }
             var text = Files.readString(RECIPES.resolve(name + ".recipe"));
             if (text.contains("encoder.ctl") && !text.contains("encoder.switch") && !text.contains("encoder.append")
-                    && !text.contains("kind")
+                    && !text.contains("decoder.packet") && !text.contains("kind")
                     && !text.matches("(?s).*4002=(5[2-9]|[6-9][0-9]|[1-9][0-9]{2})[0-9]{3}.*")) {
                 out.add(name);
             }

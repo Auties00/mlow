@@ -1,0 +1,15 @@
+# CELT in every bandwidth: speech at 64 kbps, CELT forced (11002, OPUS_SET_FORCE_MODE), 20 ms packets, from 8 kHz
+# input (narrowband), then new encoders at 16 kHz (wideband), 24 kHz (super-wideband) and 48 kHz (fullband) input;
+# decoded as one stream at 8, 16, 24 and 48 kHz, plain and with losses
+signal = speech seed=11 seconds=2
+encoder.rate = 8000
+encoder.frame_ms = 20
+encoder.ctl = 4010=9 4002=64000 4016=0 4050=1 11002=1002
+encoder.switch = 25:16000 50:24000 75:48000
+decoder.rate = 8000
+decoder.rate = 16000
+decoder.rate = 24000
+decoder.rate = 48000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3
