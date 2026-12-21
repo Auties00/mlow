@@ -55,7 +55,7 @@ A packet of two coded channels:
    from then on, until the encoder is reset, the second channel's subframe encoder reads and writes the first
    channel's noise-feedback buffer, and the first channel's sees the second's writes. (Its own memory of the last 16
    samples, which the filter's memory comes from, stays its own.)
-2. **Voice detector** on the mix `m` (as step 3 above). The DTX state is then cleared and the hangover restarts at
+2. **Voice detector** on the mix `m` (as step 3 above). The DTX flag is then cleared and the hangover restarts at
    the full hangover setting: a packet of two coded channels is never DTX.
 3. **Rate**: the control's bitrate becomes `R / 2` (integer division); the rate split (`rate.md`) and the layout
    decision run once, for both channels.

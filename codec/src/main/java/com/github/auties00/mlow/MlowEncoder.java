@@ -37,9 +37,10 @@ import java.util.Optional;
  * the 32 kHz layout; every packet is MLow ({@link MlowToc#mode(int)}), never several frames, of one coded channel
  * for mono input and of one or two for stereo input ({@link MlowToc#channels(int)},
  * {@link MlowEncoderOptions#channels()});</li>
- * <li>{@link MlowToc#isLowBitrate(int)} reports the layout the encoder picks when the bitrate left after the in-band
- * FEC share is at most 12000, 10200, 8700 or 8700 bits per second in frames of 10, 20, 60 or 120 ms in the 16 kHz
- * layout, and at most 12500, 10700, 9200 or 9200 in the 32 kHz layout;</li>
+ * <li>{@link MlowToc#isLowBitrate(int)} reports the layout the encoder picks when the bitrate of each coded channel
+ * (half the bitrate in a packet of two) left after the in-band FEC share is at most 12000, 10200, 8700 or 8700 bits
+ * per second in frames of 10, 20, 60 or 120 ms in the 16 kHz layout, and at most 12500, 10700, 9200 or 9200 in the
+ * 32 kHz layout;</li>
  * <li>{@link MlowToc#isComfortNoise(int)} matches {@link MlowEncodeResult.Kind#COMFORT_NOISE},
  * {@link MlowToc#voiceActivity(int)} the result's voice activity, {@link MlowToc#isActive(int)} a frame of speech or
  * its hangover, and {@link MlowToc#hasRedundancy(int)} a packet carrying in-band FEC. A one-byte packet
@@ -206,11 +207,11 @@ public final class MlowEncoder implements AudioEncoder {
     /**
      * {@inheritDoc}
      *
-     * <p>The decoded output lags the input by the delay of the MLow encoder and decoder, 5 ms, plus that of the
-     * resamplers between the input rate and the coded layout's rate, measured against a decoder at the input rate,
-     * or at 16 kHz for 12 kHz input, which no decoder takes.
+     * <p>The decoded output lags the input by the delay of the MLow encoder and decoder, 5 ms, plus the phase delays
+     * of the resamplers between the input rate and the coded layout's rate, for a decoder at the input rate, or at
+     * 16 kHz for 12 kHz input, which no decoder takes.
      *
-     * @return 80 at 16 kHz (5 ms), 51 at 8 kHz, 67 at 12 kHz, 142 at 24 kHz and 266 at 48 kHz (about 5.5 to 6.3 ms)
+     * @return 80 at 16 kHz (5 ms), 51 at 8 kHz, 67 at 12 kHz, 142 at 24 kHz and 266 at 48 kHz (5.5 to 6.4 ms)
      */
     @Override
     public int delay() {

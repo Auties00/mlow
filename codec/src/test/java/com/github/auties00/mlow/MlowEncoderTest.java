@@ -100,6 +100,8 @@ class MlowEncoderTest {
             // The module's defaults where the recipe sets nothing (complexity 9), not the wrapper's.
             var builder = MlowEncoderOptions.builder().sampleRate(rate).channels(channels).frameDurationMillis(frameMs)
                     .complexity(9);
+            unless(channels == 1 || requests.stream().anyMatch(r -> r[0] == 4022), PUBLIC_API,
+                    name + ": stereo input without request 4022=2, which the public API sends");
             // The public API sets request 4076 to 1, as WhatsApp does; the module's default is 0.
             var holdRate = false;
             for (var r : requests) {
@@ -142,7 +144,8 @@ class MlowEncoderTest {
                 for (var r : list) {
                     unless(r[0] != 4036, PUBLIC_API, name + ": request 4036 (input bit depth) is not a setting of"
                             + " the public API, which codes 16-bit input");
-                    unless(settable(r[0]), PUBLIC_API, name + ": scheduled request " + r[0] + " is not a live setter");
+                    unless(settable(r[0]), PUBLIC_API,
+                            name + ": scheduled request " + r[0] + " is not a live setter");
                 }
             }
             return new Recipe(name, rate, channels, frameMs, builder.build(), schedule, maxBytes);
@@ -305,7 +308,7 @@ class MlowEncoderTest {
     class ArrayMethods {
         @ParameterizedTest(name = "{0}")
         @MethodSource("com.github.auties00.mlow.MlowEncoderTest#streams")
-        @DisplayName("every packet, final range and TOC of the MLow stream fixtures, at every input rate, byte for byte")
+        @DisplayName("every packet, final range and TOC of the MLow stream fixtures, every input rate, byte for byte")
         void fixtures(String name) throws Exception {
             checkStream(name, false);
         }
@@ -976,10 +979,15 @@ class MlowEncoderTest {
             run.run();
         }
         var id = Thread.currentThread().threadId();
-        var before = threads.getThreadAllocatedBytes(id);
-        run.run();
-        var after = threads.getThreadAllocatedBytes(id);
-        assertEquals(0, after - before, "bytes allocated");
+        // The least of three rounds: a round may count a one-off allocation of the JVM's own (a recompilation),
+        // while a codec allocation would show in every round.
+        var least = Long.MAX_VALUE;
+        for (var round = 0; round < 3 && least > 0; round++) {
+            var before = threads.getThreadAllocatedBytes(id);
+            run.run();
+            least = Math.min(least, threads.getThreadAllocatedBytes(id) - before);
+        }
+        assertEquals(0, least, "bytes allocated");
     }
 
     @Test

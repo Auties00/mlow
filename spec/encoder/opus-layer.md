@@ -26,9 +26,9 @@ duration but 10, 20, 60 and 120 ms with `OPUS_BAD_ARG` and leaves the state unto
 
 ## Input conversion
 
-The 16-bit input (all `C n` samples) is converted to float as `x * 2^-15`. In MLow mode with the VoIP application the float frame is not
-filtered (libopus's DC reject and variable high-pass do not run) and is converted back to 16 bits before the MLow
-encoder with
+The 16-bit input (all `C n` samples) is converted to float as `x * 2^-15`. In MLow mode with the VoIP application the
+float frame is not filtered (libopus's DC reject and variable high-pass do not run) and is converted back to 16 bits
+before the MLow encoder with
 
     y = x * 32768
     y = (y > -32768) ? y : -32768
@@ -50,9 +50,9 @@ same conversion and then encoded as 16-bit input; the reference codec has no flo
 
 ## Tonality analysis and the activity verdict
 
-When the complexity (request 4010) is at least 7 and `Fs >= 16000`, the tonality analysis (`tonality.md`) runs on
-every packet, digitally silent ones included, on the caller's 16-bit input, with `analysis_size = frame_size`, the
-downmix of every channel (`c2 = -2`) and the effective bit depth `d = min(16, lsbDepth)` (request 4036, default 24). When it does
+When the complexity (request 4010) is at least 7 and `Fs >= 16000`, the tonality analysis (`tonality.md`) runs on every
+packet, digitally silent ones included, on the caller's 16-bit input, with `analysis_size = frame_size`, the downmix of
+every channel (`c2 = -2`) and the effective bit depth `d = min(16, lsbDepth)` (request 4036, default 24). When it does
 not run and it has run before, its state is reset (libopus's `tonality_analysis_reset`).
 
 The analysis gives the voice detector a verdict `v` (`vad.md`):
@@ -73,8 +73,9 @@ Below complexity 7, or below 16 kHz, `v = -1`.
 The bitrate is the requested one (request 4002; values from 1 to 500 are taken as 500), or the automatic bitrate
 `C Fs + Fs * 60 / n` (integer arithmetic): 17000 for mono input at 16 kHz in 60 ms packets, 22000 at 16 kHz in 10 ms
 packets, at most 54000 for mono input (48 kHz in 10 ms packets); stereo input at 48 kHz gets 96500 to 102000, which
-leaves MLow, so the reference implementation takes an explicit bitrate there. WhatsApp's wrapper sends an explicit bitrate only up to 51000; the
-reference implementation accepts 1 to 51000 or automatic. DRED (request 4102) is off, so no bitrate goes to it.
+leaves MLow, so the reference implementation takes an explicit bitrate there. WhatsApp's wrapper sends an explicit
+bitrate only up to 51000; the reference implementation accepts 1 to 51000 or automatic. DRED (request 4102) is off, so
+no bitrate goes to it.
 
 ## Mode decision
 
@@ -134,9 +135,10 @@ samples before its end (`frame.md`); with the decoder's processing, decoded spee
 layout: the cross-correlation of decoded speech with 16 kHz input (both pre-emphasized by `x[n] - 0.9 x[n-1]`) peaks
 at 80 samples, to within 0.1 sample from 16 kbit/s up.
 
-At the other input rates the encoder's input resampler and the decoder's output resampler add their delays. SILK's
-resamplers have a phase delay that is constant across the speech band to within a few microseconds (it rises only
-near the band edge); fitted on a 300 Hz sine:
+At the other input rates the encoder's input resampler and the decoder's output resampler add their delays: SILK's
+resamplers, and at 48 kHz output the high band's 2:3 upsampler (`../decoder/highband.md`). Their phase delay is
+constant across the speech band to within a few microseconds (it rises only near the band edge); fitted on a 300 Hz
+sine through each:
 
 | Resampler | Delay |
 |---|---|
@@ -146,7 +148,7 @@ near the band edge); fitted on a 300 Hz sine:
 | encoder, 48 to 32 kHz | 0.4334 ms |
 | decoder, 16 to 8 kHz | 0.7230 ms |
 | decoder, 32 to 24 kHz | 0.4963 ms |
-| decoder, 32 to 48 kHz (cutoff 24000 Hz, `highband.md`) | 0.1000 ms |
+| decoder, 32 to 48 kHz, the high band's upsampler (cutoff 24000 Hz) | 0.1000 ms |
 
 The delay of a stream at the input rate, decoded at that rate (at 16 kHz for 12 kHz input, a rate no decoder
 outputs), is the sum, rounded to a whole sample:

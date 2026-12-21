@@ -53,9 +53,14 @@ class MlowEncoderFuzzTest {
         var builder = MlowEncoderOptions.builder().sampleRate(RATES[((data[2] & 0xFF) >> 5) % RATES.length])
                 .frameDurationMillis(DURATIONS[settings & 3])
                 .complexity(((settings >> 2) & 15) % 11).dtx((settings & 0x40) != 0).inbandFec((settings & 0x80) != 0)
-                .packetLossPercent((data[2] & 0xFF) % 101);
+                .packetLossPercent((data[2] & 0xFF) % 101)
+                // stereo input for odd lengths
+                .channels(1 + (data.length & 1));
         if (rate != 0) {
             builder.bitrate(Math.min(51000, 300 + 200 * rate));
+        } else if ((data.length & 1) != 0 && RATES[((data[2] & 0xFF) >> 5) % RATES.length] == 48000) {
+            // stereo at 48 kHz takes an explicit bitrate
+            builder.bitrate(40000);
         }
         var options = builder.build();
         var target = new MlowEncoder(options);
@@ -65,7 +70,10 @@ class MlowEncoderFuzzTest {
                 .frameDurationMillis(DURATIONS[(settings + 1) & 3]).build());
         var scratch = new MlowEncoder(options.toBuilder().complexity(0).bitrate(6000).build());
         var decoder = new MlowDecoder();
-        var frame = target.frameSize();
+        var channels = options.channels();
+        var layout = channels == 2 ? ChannelLayout.STEREO : ChannelLayout.MONO;
+        // interleaved samples per frame
+        var frame = target.frameSize() * channels;
         var a = new byte[1400];
         var b = new byte[1400];
         Thread interrupter = null;
@@ -103,10 +111,14 @@ class MlowEncoderFuzzTest {
                         check(Arrays.copyOfRange(a, 3, 3 + r.bytes()), r, options, decoder);
                     }
                     case 2 -> {
-                        var block = new AudioBuffer(ChannelLayout.MONO, options.sampleRate(),
-                                Math.max(1, payload.length / 2));
-                        var n = payload.length / 2;
-                        System.arraycopy(floats(payload, n, flags), 0, block.plane(0), 0, n);
+                        var n = payload.length / 2 / channels;
+                        var block = new AudioBuffer(layout, options.sampleRate(), Math.max(1, n));
+                        var values = floats(payload, n * channels, flags);
+                        for (var c = 0; c < channels; c++) {
+                            for (var i = 0; i < n; i++) {
+                                block.plane(c)[i] = values[i * channels + c];
+                            }
+                        }
                         block.setFrames(n);
                         try {
                             retry(() -> {
@@ -138,7 +150,8 @@ class MlowEncoderFuzzTest {
                                 : length;
                         try {
                             set(t, which, value);
-                        } catch (IllegalArgumentException e) {
+                        } catch (IllegalArgumentException | IllegalStateException e) {
+                            // a value out of range, or the automatic bitrate of stereo at 48 kHz
                             continue;
                         }
                         set(w, which, value);
@@ -159,7 +172,7 @@ class MlowEncoderFuzzTest {
                             switch (length % 5) {
                                 case 0 -> t.encode(shorts, offset, a, 3, maxBytes);
                                 case 1 -> t.encode(floats, offset, a, 3, maxBytes);
-                                case 2 -> t.encode(new AudioBuffer(ChannelLayout.MONO, options.sampleRate(), 16));
+                                case 2 -> t.encode(new AudioBuffer(layout, options.sampleRate(), 16));
                                 case 3 -> t.poll();
                                 default -> t.finish();
                             }
@@ -269,7 +282,7 @@ class MlowEncoderFuzzTest {
         var ms = options.frameDurationMillis();
         var coded = options.sampleRate() > 16000 ? 32000 : 16000;
         if (MlowToc.isCelt(toc) || MlowToc.isMultiframe(toc) || MlowToc.codedRate(toc) != coded
-                || MlowToc.channels(toc) != 1 || MlowToc.frameDurationMicros(toc) != ms * 1000) {
+                || MlowToc.channels(toc) > options.channels() || MlowToc.frameDurationMicros(toc) != ms * 1000) {
             throw new AssertionError("table of contents " + toc + " of a " + ms + " ms encoder");
         }
         switch (result.kind()) {

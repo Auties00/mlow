@@ -8,8 +8,8 @@ transitions.
 ## Decoder calls
 
 A decoder is created for one output rate `fo` (8, 16, 24 or 48 kHz) and one or two output channels `c` with two
-settings, the postfilter mode (request 4058, `postfilter.md`) and the cutoff (request 4074, `highband.md`). It answers three calls, those of libopus's
-`opus_decode` with MLow in SILK's place:
+settings, the postfilter mode (request 4058, `postfilter.md`) and the cutoff (request 4074, `highband.md`). It answers
+three calls, those of libopus's `opus_decode` with MLow in SILK's place:
 
 - **decode(packet)**: decodes the packet's frames; returns the packet's duration at `fo`.
 - **conceal(n)**: produces `n` samples for a lost span (libopus's `opus_decode` with no data).

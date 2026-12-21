@@ -75,7 +75,7 @@ class ParameterDecoderTest {
 
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"stereo-wb16k", "stereo-wb16k-mono", "stereo-swb48k", "stereo-swb48k-mono", "stereo-gaps",
-            "stereo-pf-m7", "stereo-switch-celt"})
+            "stereo-pf-m7", "stereo-switch-celt", "stereo-wb24k-f120", "stereo-in12k", "stereo-nb8k"})
     @DisplayName("final range of every packet of two coded channels: the second channel's parameters after the first's")
     void stereoFinalRange(String recipe) throws Exception {
         var stream = FixtureStream.load(recipe);

@@ -1,0 +1,15 @@
+# Stereo input at 12 kHz (resampled to 16 kHz) in 60 ms frames, two coded channels forced (4022 = 2), DTX, the
+# bitrate moved across the switches between one and two coded channels, complexity 2; decoded by stereo decoders at
+# 16 and 8 kHz, plain and concealed
+signal = speech seed=47 seconds=6
+signal.right = speech seed=48 seconds=6
+encoder.rate = 12000
+encoder.frame_ms = 60
+encoder.ctl = 4024=3001 4022=2 4050=1 4076=1 4012=0 4010=2 4002=26000 4016=1
+encoder.schedule = 30:4002=15000 50:4002=21000 70:4002=30000
+decoder.rate = 16000
+decoder.rate = 8000
+decoder.channels = 2
+decoder.ctl = 4050=1
+decode = plain
+decode = every 6 1

@@ -2920,6 +2920,68 @@
       "file_sha256": "60413161d514228eab1650f2900f5ba742f3105f5995097e5e09012df2c70909"
     },
     {
+      "recipe": "stereo-in12k",
+      "file": "stereo-in12k.mlfx.gz",
+      "recipe_sha256": "93c0319adcfb635ea53400da3f023f8d6d8d29c63a57e77f692f73cad3c36583",
+      "payload_sha256": "a1a217b0cbf231a4f2d3ebe47710cec45a63a8b64616007ce928ca8c5363c313",
+      "payload_bytes": 1469772,
+      "identical_on": ["nov", "sep"],
+      "signal": "speech seed=47 seconds=6",
+      "input_sha256": "8adc43b6e52f8550ca1856817804285432239f16d21a58083fb696fe18438f0d",
+      "packets": 100,
+      "tocs": {
+        "0x12": 3,
+        "0x50": 34,
+        "0x51": 60,
+        "0x55": 1,
+        "0x90": 2
+      },
+      "probe_records": 0,
+      "packet_bytes": 16342,
+      "decoded_samples": 288000,
+      "file_sha256": "a1a217b0cbf231a4f2d3ebe47710cec45a63a8b64616007ce928ca8c5363c313"
+    },
+    {
+      "recipe": "stereo-multiframe",
+      "file": "stereo-multiframe.mlfx.gz",
+      "recipe_sha256": "1e4f884a9a126684c20e04729aa2a21d474fc85fb0cf58949e6e20dae9b88bb7",
+      "payload_sha256": "daf68cf3664273a143f14b455441ebadc1552e221a3d3e9f7ef36fbbc45d10f1",
+      "payload_bytes": 908606,
+      "identical_on": ["nov", "sep"],
+      "signal": "speech seed=51 seconds=0.6",
+      "input_sha256": "1aeb70def7dff3b8f3771568f361f34957e24ab8c14f0784f1e4ec729b4348c3",
+      "packets": 30,
+      "tocs": {
+        "0x8a": 15,
+        "0x8b": 14,
+        "0x8f": 1
+      },
+      "probe_records": 0,
+      "packet_bytes": 2795,
+      "decoded_samples": 220160,
+      "file_sha256": "daf68cf3664273a143f14b455441ebadc1552e221a3d3e9f7ef36fbbc45d10f1"
+    },
+    {
+      "recipe": "stereo-nb8k",
+      "file": "stereo-nb8k.mlfx.gz",
+      "recipe_sha256": "17c794003c2d84094be5089a2f3fcb9bed5a3679d1fe1947b8f9310e4bffe129",
+      "payload_sha256": "6a18dda18d968144d973094338b1d6f7f64e6bbcf9a833238891a13de372e1e1",
+      "payload_bytes": 750428,
+      "identical_on": ["nov", "sep"],
+      "signal": "speech seed=49 seconds=4",
+      "input_sha256": "9274ab54eaa45e23af362e20b5e28b37d5f8b88025a5d2f00ad739b09d02c80b",
+      "packets": 200,
+      "tocs": {
+        "0x48": 41,
+        "0x4a": 59,
+        "0x4d": 100
+      },
+      "probe_records": 0,
+      "packet_bytes": 9171,
+      "decoded_samples": 288000,
+      "file_sha256": "6a18dda18d968144d973094338b1d6f7f64e6bbcf9a833238891a13de372e1e1"
+    },
+    {
       "recipe": "stereo-pf-m7",
       "file": "stereo-pf-m7.mlfx.gz",
       "recipe_sha256": "6577e415e3a53ef5edb755a09d835c4ea1daca86046666522f5421b5e8c623bd",
@@ -3070,6 +3132,29 @@
       "packet_bytes": 20365,
       "decoded_samples": 574560,
       "file_sha256": "36ec90ec62d7c274625d26b3fcad9f00237f3d53a27beeea1eb32600209e65ac"
+    },
+    {
+      "recipe": "stereo-wb24k-f120",
+      "file": "stereo-wb24k-f120.mlfx.gz",
+      "recipe_sha256": "df2e66526c29707d0a480c8d1d5651b4c72bfe74caddb25a631bb3dcd071d4cf",
+      "payload_sha256": "46797e3bc54947516d35c00df480f8ae6f1e2065c6fa71008fd52e3bbf7da451",
+      "payload_bytes": 3491503,
+      "identical_on": ["nov", "sep"],
+      "signal": "speech seed=45 seconds=7.2",
+      "input_sha256": "fbe7d8c95a3d356ceef76df75742ee0333094162b1dce2c8f373d08ffc324446",
+      "packets": 60,
+      "tocs": {
+        "0x3b": 3,
+        "0x79": 2,
+        "0x7b": 35,
+        "0x7c": 1,
+        "0x7e": 9,
+        "0x7f": 10
+      },
+      "probe_records": 0,
+      "packet_bytes": 23975,
+      "decoded_samples": 691200,
+      "file_sha256": "46797e3bc54947516d35c00df480f8ae6f1e2065c6fa71008fd52e3bbf7da451"
     },
     {
       "recipe": "swb48k-speech-dtx",

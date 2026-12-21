@@ -13,8 +13,8 @@ follows libopus, each expression in libopus's order, in IEEE single precision wi
 ## Inputs, outputs and state
 
 - Inputs: the packet's 16-bit samples at the input rate (8 to 48 kHz; the analysis runs at 16 kHz and up),
-  `analysis_size = frame_size` (no lookahead), the mono downmix selector `c2 = -2`, one channel, and the effective
-  bit depth `min(16, lsbDepth)`.
+  `analysis_size = frame_size` (no lookahead), the downmix selector `c2 = -2` (the sum of every channel, scaled by
+  `1 / C`), the input's `C` channels, and the effective bit depth `min(16, lsbDepth)`.
 - Output (libopus's `AnalysisInfo`): valid flag, tonality, tonality slope, noisiness, activity, music probability and
   its minimum and maximum over the lookahead, bandwidth (a band count 0 to 20), activity probability, maximum pitch
   ratio, and 19 bytes of leak boost.

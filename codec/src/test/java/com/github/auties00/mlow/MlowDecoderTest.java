@@ -307,7 +307,8 @@ class MlowDecoderTest {
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"stereo-wb16k", "stereo-wb16k-mono", "stereo-swb48k", "stereo-swb48k-mono",
-                "stereo-celt", "stereo-switch-celt", "stereo-pf-m7", "stereo-gaps"})
+                "stereo-celt", "stereo-switch-celt", "stereo-pf-m7", "stereo-gaps", "stereo-wb24k-f120", "stereo-in12k",
+                "stereo-nb8k", "stereo-multiframe"})
         @DisplayName("two coded MLow channels, mono and stereo output: every pass, 16-bit and float")
         void stereo(String recipe) throws Exception {
             var options = recipe.endsWith("-m7")
@@ -356,6 +357,32 @@ class MlowDecoderTest {
             }
             decoder.finish();
             assertNull(decoder.poll());
+        }
+
+        @Test
+        @DisplayName("stereo output: each block's planes are the fixture's interleaved samples, left and right")
+        void stereoBlocks() throws Exception {
+            var stream = FixtureStream.load("stereo-wb16k");
+            var pass = stream.passes().get("48000 every 7 3");
+            var decoder = new MlowDecoder(MlowDecoderOptions.builder().sampleRate(48000).channels(2).build());
+            assertEquals(com.github.auties00.smalt.audio.ChannelLayout.STEREO, decoder.layout());
+            for (var p = 0; p < stream.packets().size(); p++) {
+                var want = pass.outputs().get(p).pcm();
+                if (pass.outputs().get(p).lost()) {
+                    assertEquals(want.length / 2, decoder.conceal(want.length / 2));
+                } else {
+                    decoder.decode(new Packet(0, stream.packets().get(p), 0, 0, Packet.UNKNOWN_DURATION, true));
+                }
+                var block = decoder.poll();
+                assertEquals(want.length / 2, block.frames());
+                for (var i = 0; i < want.length / 2; i++) {
+                    for (var c = 0; c < 2; c++) {
+                        assertEquals(Float.floatToRawIntBits(want[2 * i + c] * 0x1p-15f),
+                                Float.floatToRawIntBits(block.plane(c)[i]), "packet " + p + " sample " + i);
+                    }
+                }
+                assertNull(decoder.poll());
+            }
         }
 
         @Test

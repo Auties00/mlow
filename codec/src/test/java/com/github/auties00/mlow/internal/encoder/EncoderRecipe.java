@@ -70,12 +70,26 @@ record EncoderRecipe(int rate, int channels, int frameMs, List<int[]> requests, 
                 }
             }
         }
+        // The coded channels are forced to the input's, as WhatsApp's codec forces them, from the start.
+        var forced = false;
         for (var r : requests) {
-            // The coded channels are forced to the input's, as WhatsApp's codec forces them.
-            if (r[0] == 4022 && r[1] != channels) {
-                throw new IllegalArgumentException(name + ": request 4022=" + r[1] + " with " + channels
-                        + " input channels");
+            if (r[0] == 4022) {
+                if (r[1] != channels) {
+                    throw new IllegalArgumentException(name + ": request 4022=" + r[1] + " with " + channels
+                            + " input channels");
+                }
+                forced = true;
             }
+        }
+        for (var list : schedule.values()) {
+            for (var r : list) {
+                if (r[0] == 4022 && r[1] != channels) {
+                    throw new IllegalArgumentException(name + ": scheduled request 4022=" + r[1]);
+                }
+            }
+        }
+        if (channels == 2 && !forced) {
+            throw new IllegalArgumentException(name + ": stereo input without request 4022=2");
         }
         return new EncoderRecipe(rate, channels, frameMs, requests, schedule, maxBytes);
     }

@@ -529,8 +529,8 @@ final class FrameEncoder {
             vad.sidSlot = slot;
             // No slot matches only when the store's energies are not finite: a DTX packet has no speech, so its first
             // frame (not voiced, its chunk inactive) was stored just above with this packet's low-bitrate flag and a
-            // finite energy of 16-bit input. The module would then read the memory before the slots, which is zero
-            // in a mono encoder: an empty record.
+            // finite energy of 16-bit input. The module would then read the memory before the slots, which
+            // this path, unreachable, takes as an empty record.
             var r = slot >= 0 ? vad.storeRecords[slot] : EMPTY;
             parameters.encode(ec, r, n, subs, 0, false, lowBitrate == 1, false, previousVoiced != 0, true);
             if (c.internalRate > 16000) {

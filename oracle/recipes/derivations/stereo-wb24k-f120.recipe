@@ -1,0 +1,17 @@
+# Stereo input at 24 kHz in 120 ms frames at the automatic bitrate (24 kHz input is coded in the 32 kHz layout), two
+# coded channels forced (4022 = 2), DTX, in-band FEC at 15 % expected loss, then an explicit bitrate across the
+# switches between one and two coded channels and back to the automatic bitrate; decoded by stereo decoders at 24 and
+# 8 kHz, plain, concealed and recovered
+signal = speech seed=45 seconds=7.2
+signal.right = mixed seed=46 seconds=7.2
+encoder.rate = 24000
+encoder.frame_ms = 120
+encoder.ctl = 4024=3001 4022=2 4050=1 4076=1 4012=1 4014=15 4010=8 4002=-1000 4016=1
+encoder.schedule = 20:4002=13000 30:4002=24000 40:4002=-1000
+decoder.rate = 24000
+decoder.rate = 8000
+decoder.channels = 2
+decoder.ctl = 4050=1
+decode = plain
+decode = every 5 2
+decode = fec 5 2

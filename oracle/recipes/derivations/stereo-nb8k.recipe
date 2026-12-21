@@ -1,0 +1,16 @@
+# Stereo input at 8 kHz (resampled to 16 kHz) in 20 ms frames at the automatic bitrate (19000 bit/s, two coded
+# channels), two coded channels forced (4022 = 2), in-band FEC at 10 % expected loss, then 12000 bit/s (one coded
+# channel) and the automatic bitrate again, at which the encoder keeps one channel; decoded by mono decoders at 8 and
+# 16 kHz, plain, concealed and recovered
+signal = speech seed=49 seconds=4
+signal.right = tones seed=50 seconds=4
+encoder.rate = 8000
+encoder.frame_ms = 20
+encoder.ctl = 4024=3001 4022=2 4050=1 4076=1 4012=1 4014=10 4010=6 4002=-1000 4016=0
+encoder.schedule = 100:4002=12000 140:4002=-1000
+decoder.rate = 8000
+decoder.rate = 16000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3
+decode = fec 7 3

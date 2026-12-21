@@ -156,6 +156,7 @@ From the packet's flags (`frame.md`):
     toc  = (channelBit + (flag + ((low << 2) + b))) & 255
 
 `speech` is "a chunk is active or in hangover", so an inactive packet in hangover sets bit 1 without bit 6. A DTX
-packet without comfort-noise update has all flags 0 but `low`, the rate and the duration. The channel bit is 0 (mono).
+packet without comfort-noise update has all flags 0 but `low`, the rate and the duration. The channel bit is 1 for a packet of two coded channels (`frame.md`), else
+0.
 
 Implementation: `internal.encoder.ParameterEncoder`, `ParameterRecord`, `internal.bitstream.RangeEncoder`.

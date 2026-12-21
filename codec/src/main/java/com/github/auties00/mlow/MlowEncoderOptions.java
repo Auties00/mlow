@@ -317,16 +317,17 @@ public final class MlowEncoderOptions {
         /**
          * Sets the rate of the input; see {@link MlowEncoderOptions#sampleRate()}.
          *
-         * @param hertz the rate in hertz: 8000, 12000, 16000, 24000 or 48000
+         * @param sampleRate the rate in hertz: 8000, 12000, 16000, 24000 or 48000
          * @return this builder
-         * @throws IllegalArgumentException if {@code hertz} is not one of those
+         * @throws IllegalArgumentException if {@code sampleRate} is not one of those
          */
-        public Builder sampleRate(int hertz) {
-            if (hertz != 8000 && hertz != 12000 && hertz != 16000 && hertz != 24000 && hertz != 48000) {
-                throw new IllegalArgumentException("sample rate " + hertz + " Hz is not 8000, 12000, 16000, 24000"
-                        + " or 48000");
+        public Builder sampleRate(int sampleRate) {
+            if (sampleRate != 8000 && sampleRate != 12000 && sampleRate != 16000 && sampleRate != 24000
+                    && sampleRate != 48000) {
+                throw new IllegalArgumentException("sample rate " + sampleRate + " Hz is not 8000, 12000, 16000,"
+                        + " 24000 or 48000");
             }
-            this.sampleRate = hertz;
+            this.sampleRate = sampleRate;
             return this;
         }
 

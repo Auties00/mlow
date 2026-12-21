@@ -168,3 +168,7 @@ stereo-switch-celt
 stereo-wb16k-mono
 stereo-wb16k
 stereo-gaps
+stereo-wb24k-f120
+stereo-in12k
+stereo-nb8k
+stereo-multiframe
