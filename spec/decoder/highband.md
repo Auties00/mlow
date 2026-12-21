@@ -190,10 +190,11 @@ With `rb` and `margin` the values of requests 4096 and 4098 (WhatsApp's `dnnPfBi
 The state starts off.
 
 In mode 7 the MLow decoder's call (`mlow_decode`) evaluates this hysteresis once before its frame decode, at decoder
-complexity 7 or more (the default is 10), and the frame decode evaluates it again, except for a concealed piece below
-10 ms (2.5 or 7.5 ms; the packet layer conceals 5 ms as 10, `frame.md`); both update the state. CELT packets, and the
-spans concealed after them, evaluate nothing. The second evaluation repeats the first unless `rb + margin` wraps below `rb`: then an on
-state turns off at every evaluation and an off state turns on.
+complexity 7 or more (the default is 10), and the frame decode evaluates it again, except for a concealed piece of 2.5
+or 7.5 ms (the packet layer conceals 5 ms as 10, `frame.md`); both update the state. CELT packets, and the spans
+concealed after them, evaluate nothing. The second evaluation repeats the first unless `rb + margin` wraps below `rb`:
+then an on state turns off at every evaluation and an off state turns on.
+
 
 **The meter** runs after the frames of every normal decode (not concealed, not recovered) of an active packet,
 before the consumption check. State: `R` (initially 0), the variance `P` (initially `1e9`), the noise `Q`

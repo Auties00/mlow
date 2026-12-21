@@ -285,13 +285,14 @@ SHA-256 in `oracle/builds.tsv`, derive every fixture, and a fixture is kept only
 The tests compare mlow with those records, bit for bit:
 
 - **every stage** of the decoder and the encoder, against its probe records;
-- **end to end**, every decoded sample of 158 fixtures, every packet and encoder final range of the 142 that are
-  MLow streams of one encoder, and the decoder's final range after the MLow packets of 26 of them: both coded layouts, every frame
-  duration and output rate, complexities 0 to 10, DTX and comfort noise, in-band FEC, lost packets, every
+- **end to end**, every decoded sample of 158 fixtures, every packet and encoder final range of the 142 that are MLow
+  streams of one encoder, and the decoder's final range after the MLow packets of 26 of the 158: both coded layouts,
+  every frame duration and output rate, complexities 0 to 10, DTX and comfort noise, in-band FEC, lost packets, every
   postfilter mode and cutoff, CELT packets in every bandwidth and frame duration, mono and stereo, and the switches,
   packets of several frames and padded packets, payloads longer or shorter than their frames, settings changed
   mid-stream and small packet buffers. Packets the module's encoder does not make (padded and several-frame packets,
   changed payloads) are given to both builds as bytes.
+
 
 Beyond parity:
 
