@@ -979,8 +979,9 @@ class MlowEncoderTest {
             run.run();
         }
         var id = Thread.currentThread().threadId();
-        // The least of three rounds: a round may count a one-off allocation of the JVM's own (a recompilation),
-        // while a codec allocation would show in every round.
+        // The least of three rounds: a round may count a one-off of the JVM's own, such as the objects a
+        // deoptimization rematerializes, while a codec allocation shows in every round (and in the JMH gate, which
+        // runs without escape analysis).
         var least = Long.MAX_VALUE;
         for (var round = 0; round < 3 && least > 0; round++) {
             var before = threads.getThreadAllocatedBytes(id);

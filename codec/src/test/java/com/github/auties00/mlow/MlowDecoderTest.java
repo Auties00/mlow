@@ -1,6 +1,7 @@
 package com.github.auties00.mlow;
 
 import com.github.auties00.mlow.fixtures.FixtureStream;
+import com.github.auties00.smalt.audio.ChannelLayout;
 import com.github.auties00.smalt.exception.MediaException;
 import com.github.auties00.smalt.track.Packet;
 import org.junit.jupiter.api.DisplayName;
@@ -365,7 +366,7 @@ class MlowDecoderTest {
             var stream = FixtureStream.load("stereo-wb16k");
             var pass = stream.passes().get("48000 every 7 3");
             var decoder = new MlowDecoder(MlowDecoderOptions.builder().sampleRate(48000).channels(2).build());
-            assertEquals(com.github.auties00.smalt.audio.ChannelLayout.STEREO, decoder.layout());
+            assertEquals(ChannelLayout.STEREO, decoder.layout());
             for (var p = 0; p < stream.packets().size(); p++) {
                 var want = pass.outputs().get(p).pcm();
                 if (pass.outputs().get(p).lost()) {
