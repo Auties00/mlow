@@ -13,8 +13,9 @@ reference for MLow's behavior. Contributors start at `CONTRIBUTING.md`; the prov
   (cross-fade, redundancy frames both ways); MLow frames of 10, 20, 60 and 120 ms; concealment, recovery from in-band
   FEC, DTX and comfort noise; the LPC postfilter modes 0 to 7 and the high band's cutoff as options; 8, 16, 24 and
   48 kHz output, 16-bit or float.
-- **Encoder** (`MlowEncoder`): 16 kHz mono input in 10, 20, 60 or 120 ms frames, MLow packets only (the bitrate
-  ceiling of 51000 bit/s keeps the Opus layer's mode decision on MLow), with each frame's voice activity and DTX
+- **Encoder** (`MlowEncoder`): mono input at 8, 12, 16, 24 or 48 kHz (24 and 48 kHz coded in the 32 kHz layout) in
+  10, 20, 60 or 120 ms frames, MLow packets only (the bitrate ceiling of 51000 bit/s keeps the Opus layer's mode
+  decision on MLow), with each frame's voice activity and DTX
   outcome, and the settings WhatsApp sends during a call (bitrate, complexity, in-band FEC, packet loss, DTX and its
   hangover, the voice detector's tuning, subframe importance).
 - **Packets** (`MlowPackets`, `MlowToc`, `MlowMode`): the TOC and frame helpers over plain arrays.
@@ -301,9 +302,8 @@ Each is deliberate; lifting one starts with a fixture derived on both builds.
   requests 4096 and 4098, are decoder options).
 - **RED**, the secondary encode that reads requests 4054, 4056 and 4084, is out of scope; `HighbandAnalysis` has only
   the main encoder's plain mode of the module's high-band analysis; the modes for RED are not ported.
-- **Encoder input** is 16 kHz mono through the public API (the internal `PacketEncoder` takes 8 to 48 kHz and is
-  tested at all of them; exposing the other rates waits on the owner's decision); float input is rounded to 16 bits
-  as the Opus layer rounds it.
+- **Encoder input** is mono, and float input is rounded to 16 bits as the Opus layer rounds it. The input rate is
+  fixed for the encoder's life.
 - **Requests the encoder API does not offer:** 4052, 4064, 4070, 4072 and 4105, which WhatsApp never sends (they stay
   at the module's defaults); 4076, fixed at 1 as WhatsApp sets it; 4036, the input bit depth (16-bit input only);
   4092 and 4094, which WhatsApp sends when configured and which do not change MLow packets

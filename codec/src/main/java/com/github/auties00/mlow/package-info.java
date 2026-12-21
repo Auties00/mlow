@@ -1,8 +1,8 @@
 /**
  * Decodes and encodes MLow, WhatsApp's low-bitrate voice codec.
  *
- * <p>The API is the raw codec kernel: 16 kHz mono PCM in and out (the decoder also outputs 8, 24 and 48 kHz), in
- * frames of 10, 20, 60 or 120 ms; per-frame decode, concealment and recovery from in-band redundancy
+ * <p>The API is the raw codec kernel: mono PCM in and out at 16 kHz or, resampled, at 8, 24 and 48 kHz (the encoder
+ * also takes 12 kHz), in frames of 10, 20, 60 or 120 ms; per-frame decode, concealment and recovery from in-band redundancy
  * ({@link MlowDecoder}), for every packet an MLow stream carries: MLow coded at 16 kHz, or at 32 kHz with a high band,
  * and CELT; per-frame encode into MLow packets ({@link MlowEncoder}) with the voice activity and discontinuous
  * transmission outcome of each frame ({@link MlowEncodeResult}) and the settings a call changes while it runs

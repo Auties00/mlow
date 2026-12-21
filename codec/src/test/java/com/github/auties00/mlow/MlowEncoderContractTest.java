@@ -65,12 +65,14 @@ class MlowEncoderContractTest {
                 run("wb16k-speech-dtx", MlowEncoderOptions.builder().frameDurationMillis(20).complexity(10).dtx(true)
                         .build()),
                 run("wb16k-speech-cx1", MlowEncoderOptions.builder().frameDurationMillis(120).complexity(4).build()),
-                run("f10-wb-speech", MlowEncoderOptions.builder().frameDurationMillis(10).complexity(7).build()));
+                run("f10-wb-speech", MlowEncoderOptions.builder().frameDurationMillis(10).complexity(7).build()),
+                run("swb48k-speech-dtx", MlowEncoderOptions.builder().sampleRate(48000).complexity(9).dtx(true)
+                        .bitrate(16000).build()));
     }
 
     private static Run run(String recipe, MlowEncoderOptions options) throws Exception {
         var input = FixtureStream.load(recipe).input();
-        var frame = 16 * options.frameDurationMillis();
+        var frame = options.sampleRate() / 1000 * options.frameDurationMillis();
         return new Run(recipe + " " + options.frameDurationMillis() + " ms", options, input, input.length / frame);
     }
 
@@ -238,18 +240,18 @@ class MlowEncoderContractTest {
         @MethodSource("com.github.auties00.mlow.MlowEncoderContractTest#runs")
         @DisplayName("buffered samples travel with a copy into an encoder that holds others")
         void buffered(Run run) throws Exception {
-            var frame = 16 * run.options().frameDurationMillis();
+            var frame = run.options().sampleRate() / 1000 * run.options().frameDurationMillis();
             var original = new MlowEncoder(run.options());
             code(original, run, 0, 3);
             // a frame and a half of the next input, through the pull path
-            var block = new AudioBuffer(ChannelLayout.MONO, 16000, 3 * frame / 2);
+            var block = new AudioBuffer(ChannelLayout.MONO, run.options().sampleRate(), 3 * frame / 2);
             for (var i = 0; i < 3 * frame / 2; i++) {
                 block.plane(0)[i] = run.input()[3 * frame + i] * 0x1p-15f;
             }
             block.setFrames(3 * frame / 2);
             original.encode(block);
             var copy = dirty(run);
-            var held = new AudioBuffer(ChannelLayout.MONO, 16000, frame / 3);
+            var held = new AudioBuffer(ChannelLayout.MONO, run.options().sampleRate(), frame / 3);
             held.setFrames(frame / 3);
             copy.encode(held);
             copy.copyFrom(original);
@@ -269,7 +271,7 @@ class MlowEncoderContractTest {
         }
 
         @Test
-        @DisplayName("copyFrom refuses another frame duration and changes nothing then")
+        @DisplayName("copyFrom refuses another frame duration or input rate and changes nothing then")
         void refusals() throws Exception {
             var run = runs().findFirst().orElseThrow();
             var a = new MlowEncoder(run.options());
@@ -277,6 +279,11 @@ class MlowEncoderContractTest {
             var other = new MlowEncoder(MlowEncoderOptions.builder().frameDurationMillis(20).build());
             assertThrows(IllegalArgumentException.class, () -> other.copyFrom(a));
             assertThrows(IllegalArgumentException.class, () -> a.copyFrom(other));
+            // 20 ms at 48 kHz: as many samples per frame as the run's 60 ms at 16 kHz
+            var rate = new MlowEncoder(MlowEncoderOptions.builder().sampleRate(48000).frameDurationMillis(20).build());
+            assertEquals(a.frameSize(), rate.frameSize());
+            assertThrows(IllegalArgumentException.class, () -> rate.copyFrom(a));
+            assertThrows(IllegalArgumentException.class, () -> a.copyFrom(rate));
             var reference = new MlowEncoder(run.options());
             code(reference, run, 0, 5);
             assertEquals(code(reference, run, 5, run.packets()), code(a, run, 5, run.packets()));

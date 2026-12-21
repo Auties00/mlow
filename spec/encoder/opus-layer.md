@@ -117,7 +117,38 @@ only.
 ## Delay
 
 The frames of a packet cover the input from 32 samples (2 ms at 16 kHz) before the packet's first sample to 32
-samples before its end (`frame.md`); with the decoder's processing, decoded speech lags the input by about 80 samples
-at 16 kHz (5 ms).
+samples before its end (`frame.md`); with the decoder's processing, decoded speech lags the input by 5 ms in either
+layout: the cross-correlation of decoded speech with 16 kHz input (both pre-emphasized by `x[n] - 0.9 x[n-1]`) peaks
+at 80 samples, to within 0.1 sample from 16 kbit/s up.
 
-Implementation: `internal.encoder.PacketEncoder`, `EncoderControl`; the public API is `MlowEncoder`.
+At the other input rates the encoder's input resampler and the decoder's output resampler add their delays. SILK's
+resamplers have a phase delay that is constant across the speech band to within a few microseconds (it rises only
+near the band edge); fitted on a 300 Hz sine:
+
+| Resampler | Delay |
+|---|---|
+| encoder, 8 to 16 kHz | 0.6037 ms |
+| encoder, 12 to 16 kHz | 0.6091 ms |
+| encoder, 24 to 32 kHz | 0.4295 ms |
+| encoder, 48 to 32 kHz | 0.4334 ms |
+| decoder, 16 to 8 kHz | 0.7230 ms |
+| decoder, 32 to 24 kHz | 0.4963 ms |
+| decoder, 32 to 48 kHz (cutoff 24000 Hz, `highband.md`) | 0.1000 ms |
+
+The delay of a stream at the input rate, decoded at that rate (at 16 kHz for 12 kHz input, a rate no decoder
+outputs), is the sum, rounded to a whole sample:
+
+| Input rate | Sum | Samples |
+|---|---|---|
+| 8000 | 0.6037 + 5 + 0.7230 = 6.3267 ms | 51 |
+| 12000 | 0.6091 + 5 = 5.6091 ms | 67 |
+| 16000 | 5 ms | 80 |
+| 24000 | 0.4295 + 5 + 0.4963 = 5.9258 ms | 142 |
+| 48000 | 0.4334 + 5 + 0.1000 = 5.5334 ms | 266 |
+
+The cross-correlation of the whole chain confirms the sums at 24 and 48 kHz (peaks at 142.2 to 142.3 and 265.5 to
+265.8 samples from 32 kbit/s). Below 16 kHz it does not: the peak moves with the signal's spectrum (49 to 54 samples
+at 8 kHz), since the narrowband signal weights the band edge, where the resamplers' delays rise.
+
+Implementation: `internal.encoder.PacketEncoder`, `EncoderControl`; the public API is `MlowEncoder`, which takes
+every input rate (`MlowEncoderOptions.sampleRate`) and fixes it for the encoder's life.

@@ -10,8 +10,9 @@ import com.github.auties00.smalt.audio.ChannelLayout;
 /**
  * Encodes the training signal in the coding modes that select different paths: 60 and 120 ms frames at WhatsApp's
  * complexity and the automatic bitrate, 20 ms frames at high complexity (the tonality analysis) with in-band FEC
- * against loss, 10 ms frames at a low bitrate with DTX, 16-bit and float input, the array path and the pull path; and
- * changes the bitrate and the FEC setting between rounds, as a call does.
+ * against loss, 10 ms frames at a low bitrate with DTX, 48 kHz input (the 32 kHz layout; the signal's samples taken
+ * at that rate), 16-bit and float input, the array path and the pull path; and changes the bitrate and the FEC
+ * setting between rounds, as a call does.
  */
 public final class EncodeWorkload {
     private final short[] input = TrainingSignal.samples();
@@ -35,7 +36,9 @@ public final class EncodeWorkload {
                 new MlowEncoder(MlowEncoderOptions.builder().frameDurationMillis(20).complexity(9).bitrate(24000)
                         .inbandFec(true).packetLossPercent(10).build()),
                 new MlowEncoder(MlowEncoderOptions.builder().frameDurationMillis(10).complexity(5).bitrate(6000)
-                        .dtx(true).build())};
+                        .dtx(true).build()),
+                new MlowEncoder(MlowEncoderOptions.builder().sampleRate(48000).frameDurationMillis(20).complexity(8)
+                        .bitrate(16000).dtx(true).build())};
         pulled = new MlowEncoder(MlowEncoderOptions.builder().frameDurationMillis(60).bitrate(16000).build());
         block = new AudioBuffer(ChannelLayout.MONO, TrainingSignal.RATE, 1000);
         for (var i = 0; i < floats.length; i++) {

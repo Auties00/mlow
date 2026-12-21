@@ -159,3 +159,4 @@ pf-swblr-m7-thr
 pf-swblr-m7-wrap
 fec-r4094
 celt-padded
+in12k-speech-fec

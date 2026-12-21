@@ -15,6 +15,7 @@ public final class MlowEncoderOptions {
     /** The options of {@link #defaults()}. */
     private static final MlowEncoderOptions DEFAULTS = new Builder().build();
 
+    private final int sampleRate;
     private final int frameDurationMillis;
     private final int bitrate;
     private final int complexity;
@@ -30,6 +31,7 @@ public final class MlowEncoderOptions {
     private final int subframeImportance;
 
     private MlowEncoderOptions(Builder builder) {
+        this.sampleRate = builder.sampleRate;
         this.frameDurationMillis = builder.frameDurationMillis;
         this.bitrate = builder.bitrate;
         this.complexity = builder.complexity;
@@ -46,7 +48,7 @@ public final class MlowEncoderOptions {
     }
 
     /**
-     * Returns the default options: complexity 1, as WhatsApp's call codec sets it, 60 ms frames and the
+     * Returns the default options: 16 kHz input, complexity 1, as WhatsApp's call codec sets it, 60 ms frames and the
      * automatic bitrate, and the codec's own defaults for the other settings.
      *
      * @return the default options
@@ -71,6 +73,7 @@ public final class MlowEncoderOptions {
      */
     public Builder toBuilder() {
         var builder = new Builder();
+        builder.sampleRate = sampleRate;
         builder.frameDurationMillis = frameDurationMillis;
         builder.bitrate = bitrate;
         builder.complexity = complexity;
@@ -88,6 +91,17 @@ public final class MlowEncoderOptions {
     }
 
     /**
+     * Returns the rate of the input. Input at 8 or 12 kHz is resampled to 16 kHz and coded in the 16 kHz layout, as
+     * is 16 kHz input; input at 24 or 48 kHz is resampled to 32 kHz and coded in the 32 kHz layout, which adds a high
+     * band above 8 kHz. The encoder cannot change it while it runs.
+     *
+     * @return the rate in hertz: 8000, 12000, 16000 (the default), 24000 or 48000
+     */
+    public int sampleRate() {
+        return sampleRate;
+    }
+
+    /**
      * Returns the duration of each frame, which is the duration of each packet. The encoder cannot change it while
      * it runs.
      *
@@ -101,8 +115,9 @@ public final class MlowEncoderOptions {
      * Returns the target bitrate (request 4002), which WhatsApp sends as {@code encode.bitrate} when its automatic
      * bitrate is off.
      *
-     * <p>The automatic bitrate is {@code 16000 + 60000 / d} bits per second for frames of {@code d} milliseconds:
-     * 17000 at 60 ms, from 16500 at 120 ms to 22000 at 10 ms. An explicit bitrate below 500 is coded as 500.
+     * <p>The automatic bitrate is {@code r + 60000 / d} bits per second for input at {@code r} hertz in frames of
+     * {@code d} milliseconds: at 16 kHz 17000 at 60 ms, from 16500 at 120 ms to 22000 at 10 ms; at 48 kHz from 48500
+     * to 54000. An explicit bitrate below 500 is coded as 500.
      *
      * @return the bitrate in bits per second, from 1 to 51000, or empty for the automatic bitrate (the default)
      */
@@ -230,7 +245,8 @@ public final class MlowEncoderOptions {
 
     @Override
     public boolean equals(Object object) {
-        return object instanceof MlowEncoderOptions o && frameDurationMillis == o.frameDurationMillis
+        return object instanceof MlowEncoderOptions o && sampleRate == o.sampleRate
+                && frameDurationMillis == o.frameDurationMillis
                 && bitrate == o.bitrate && complexity == o.complexity && inbandFec == o.inbandFec
                 && packetLossPercent == o.packetLossPercent && fecBitrate == o.fecBitrate && dtx == o.dtx
                 && dtxHangoverMillis == o.dtxHangoverMillis && vadThreshold == o.vadThreshold
@@ -240,15 +256,15 @@ public final class MlowEncoderOptions {
 
     @Override
     public int hashCode() {
-        return Objects.hash(frameDurationMillis, bitrate, complexity, inbandFec, packetLossPercent, fecBitrate, dtx,
-                dtxHangoverMillis, vadThreshold, vadNonBinary, vadHighpassSharpness, speechActivityFlatness,
-                subframeImportance);
+        return Objects.hash(sampleRate, frameDurationMillis, bitrate, complexity, inbandFec, packetLossPercent,
+                fecBitrate, dtx, dtxHangoverMillis, vadThreshold, vadNonBinary, vadHighpassSharpness,
+                speechActivityFlatness, subframeImportance);
     }
 
     @Override
     public String toString() {
-        return "MlowEncoderOptions[frameDurationMillis=" + frameDurationMillis + ", bitrate="
-                + (bitrate == 0 ? "automatic" : Integer.toString(bitrate)) + ", complexity=" + complexity
+        return "MlowEncoderOptions[sampleRate=" + sampleRate + ", frameDurationMillis=" + frameDurationMillis
+                + ", bitrate=" + (bitrate == 0 ? "automatic" : Integer.toString(bitrate)) + ", complexity=" + complexity
                 + ", inbandFec=" + inbandFec + ", packetLossPercent=" + packetLossPercent + ", fecBitrate="
                 + fecBitrate + ", dtx=" + dtx + ", dtxHangoverMillis=" + dtxHangoverMillis + ", vadThreshold="
                 + vadThreshold + ", vadNonBinary=" + vadNonBinary + ", vadHighpassSharpness=" + vadHighpassSharpness
@@ -260,6 +276,7 @@ public final class MlowEncoderOptions {
      * Builds {@link MlowEncoderOptions}. Each setter checks its argument. Instances are not thread-safe.
      */
     public static final class Builder {
+        private int sampleRate = 16000;
         private int frameDurationMillis = 60;
         private int bitrate;
         private int complexity = 1;
@@ -275,6 +292,22 @@ public final class MlowEncoderOptions {
         private int subframeImportance = 20;
 
         private Builder() {
+        }
+
+        /**
+         * Sets the rate of the input; see {@link MlowEncoderOptions#sampleRate()}.
+         *
+         * @param hertz the rate in hertz: 8000, 12000, 16000, 24000 or 48000
+         * @return this builder
+         * @throws IllegalArgumentException if {@code hertz} is not one of those
+         */
+        public Builder sampleRate(int hertz) {
+            if (hertz != 8000 && hertz != 12000 && hertz != 16000 && hertz != 24000 && hertz != 48000) {
+                throw new IllegalArgumentException("sample rate " + hertz + " Hz is not 8000, 12000, 16000, 24000"
+                        + " or 48000");
+            }
+            this.sampleRate = hertz;
+            return this;
         }
 
         /**

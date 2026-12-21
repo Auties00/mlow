@@ -1,0 +1,14 @@
+# 12 kHz input through the settings the public encoder API takes: resampled to 16 kHz and coded in the 16 kHz layout,
+# 20 ms, in-band FEC at 10 % expected loss and DTX at 20 kbps, then the low-bitrate layout at 9 kbps and complexity 3;
+# decoded at 16 and 8 kHz, plain, concealed and recovered
+signal = speech seed=121 seconds=4
+encoder.rate = 12000
+encoder.frame_ms = 20
+encoder.ctl = 4024=3001 4022=1 4050=1 4012=1 4014=10 4010=9 4002=20000 4016=1 4076=1
+encoder.schedule = 100:4002=9000 150:4010=3
+decoder.rate = 16000
+decoder.rate = 8000
+decoder.ctl = 4050=1
+decode = plain
+decode = every 7 3
+decode = fec 7 3

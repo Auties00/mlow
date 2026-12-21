@@ -1544,6 +1544,31 @@
       "file_sha256": "deebd0dede189ac9cd76e442902b9a4b9ef68a78f29062450d423ab7b66460cb"
     },
     {
+      "recipe": "in12k-speech-fec",
+      "file": "in12k-speech-fec.mlfx.gz",
+      "recipe_sha256": "bef6825f135c9b5f8ab92310e38a22dbe0cd73f462edba1e59fca5204a92d083",
+      "payload_sha256": "ea3645a9a3965f4cb47f0718481aef6c06857b3595fcd5d46d6203cbc56aca53",
+      "payload_bytes": 714948,
+      "identical_on": ["nov", "sep"],
+      "signal": "speech seed=121 seconds=4",
+      "input_sha256": "7c0e3f8426d97af1df0d85cc7c0b6539c93fe082f3304372963b17ea42b8cd84",
+      "packets": 200,
+      "tocs": {
+        "0x08": 2,
+        "0x0a": 5,
+        "0x0c": 19,
+        "0x48": 1,
+        "0x4a": 91,
+        "0x4c": 80,
+        "0x88": 1,
+        "0x8c": 1
+      },
+      "probe_records": 0,
+      "packet_bytes": 5721,
+      "decoded_samples": 288000,
+      "file_sha256": "ea3645a9a3965f4cb47f0718481aef6c06857b3595fcd5d46d6203cbc56aca53"
+    },
+    {
       "recipe": "lr6k-speech-dtx",
       "file": "lr6k-speech-dtx.mlfx.gz",
       "recipe_sha256": "7fc66e170d0d8cc8bc9ceaea77250898da5a141456a4b748e147f132832c1417",

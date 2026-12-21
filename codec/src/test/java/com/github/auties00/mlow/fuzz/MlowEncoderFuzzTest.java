@@ -33,6 +33,7 @@ import java.util.Arrays;
  */
 class MlowEncoderFuzzTest {
     private static final int[] DURATIONS = {10, 20, 60, 120};
+    private static final int[] RATES = {16000, 48000, 8000, 24000, 12000};
     /** The most commands one input runs. */
     private static final int MAX_COMMANDS = 48;
 
@@ -48,7 +49,9 @@ class MlowEncoderFuzzTest {
         }
         var settings = data[0] & 0xFF;
         var rate = data[1] & 0xFF;
-        var builder = MlowEncoderOptions.builder().frameDurationMillis(DURATIONS[settings & 3])
+        // the input rate from the top bits of the loss byte: 16 kHz below 32
+        var builder = MlowEncoderOptions.builder().sampleRate(RATES[((data[2] & 0xFF) >> 5) % RATES.length])
+                .frameDurationMillis(DURATIONS[settings & 3])
                 .complexity(((settings >> 2) & 15) % 11).dtx((settings & 0x40) != 0).inbandFec((settings & 0x80) != 0)
                 .packetLossPercent((data[2] & 0xFF) % 101);
         if (rate != 0) {
@@ -100,7 +103,8 @@ class MlowEncoderFuzzTest {
                         check(Arrays.copyOfRange(a, 3, 3 + r.bytes()), r, options, decoder);
                     }
                     case 2 -> {
-                        var block = new AudioBuffer(ChannelLayout.MONO, 16000, Math.max(1, payload.length / 2));
+                        var block = new AudioBuffer(ChannelLayout.MONO, options.sampleRate(),
+                                Math.max(1, payload.length / 2));
                         var n = payload.length / 2;
                         System.arraycopy(floats(payload, n, flags), 0, block.plane(0), 0, n);
                         block.setFrames(n);
@@ -155,7 +159,7 @@ class MlowEncoderFuzzTest {
                             switch (length % 5) {
                                 case 0 -> t.encode(shorts, offset, a, 3, maxBytes);
                                 case 1 -> t.encode(floats, offset, a, 3, maxBytes);
-                                case 2 -> t.encode(new AudioBuffer(ChannelLayout.MONO, 16000, 16));
+                                case 2 -> t.encode(new AudioBuffer(ChannelLayout.MONO, options.sampleRate(), 16));
                                 case 3 -> t.poll();
                                 default -> t.finish();
                             }
@@ -263,7 +267,8 @@ class MlowEncoderFuzzTest {
             throws Exception {
         var toc = packet[0] & 0xFF;
         var ms = options.frameDurationMillis();
-        if (MlowToc.isCelt(toc) || MlowToc.isMultiframe(toc) || MlowToc.codedRate(toc) != 16000
+        var coded = options.sampleRate() > 16000 ? 32000 : 16000;
+        if (MlowToc.isCelt(toc) || MlowToc.isMultiframe(toc) || MlowToc.codedRate(toc) != coded
                 || MlowToc.channels(toc) != 1 || MlowToc.frameDurationMicros(toc) != ms * 1000) {
             throw new AssertionError("table of contents " + toc + " of a " + ms + " ms encoder");
         }

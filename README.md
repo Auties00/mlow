@@ -17,8 +17,9 @@ and the encoder match the codec shipped in WhatsApp Web bit for bit.
   switch to (every bandwidth, 2.5 to 20 ms frames, mono or stereo), and the switches between the two. It conceals
   lost packets and rebuilds them from in-band FEC. Output is 16-bit or float mono at 8, 16, 24 or 48 kHz.
 - **Encoder: bit-exact.** Every packet, and the range encoder's final state after it, equal those of WhatsApp Web's
-  codec for the same input and the same sequence of settings. Input is 16 kHz mono in frames of 10, 20, 60 or
-  120 ms; output is one MLow packet per frame, with DTX, comfort noise and in-band FEC.
+  codec for the same input and the same sequence of settings. Input is mono at 8, 12, 16, 24 or 48 kHz in frames of
+  10, 20, 60 or 120 ms: input up to 16 kHz is coded at 16 kHz, input at 24 or 48 kHz at 32 kHz with a high band.
+  Output is one MLow packet per frame, with DTX, comfort noise and in-band FEC.
 - **What the comparison covers.** Bit-exactness is checked on the streams of the test fixtures (see
   [How correctness is checked](#how-correctness-is-checked)). Not compared with WhatsApp's codec:
   - packets the decoder refuses: MLow packets with two coded channels, and malformed packets, some of which
@@ -155,8 +156,8 @@ for (var offset = 0; offset + encoder.frameSize() <= input.length; offset += enc
 }
 ```
 
-`input` is 16 kHz mono, as `short[]` or as `float[]` in `[-1, 1]`. Each call codes one frame of `frameSize()`
-samples into one packet and returns an `MlowEncodeResult`:
+`input` is mono at the options' `sampleRate`, 16 kHz by default, as `short[]` or as `float[]` in `[-1, 1]`. Each
+call codes one frame of `frameSize()` samples into one packet and returns an `MlowEncodeResult`:
 
 - `bytes()`: the packet's length, from 1 to 1276;
 - `kind()`: `NORMAL` (a coded frame), `COMFORT_NOISE` (a DTX background-noise update, about every 400 ms) or `NONE`
@@ -197,14 +198,15 @@ Options are immutable. Build them with `builder()`, take `defaults()`, or change
 
 ### `MlowEncoderOptions`
 
-Every option but the frame duration also has a setter on `MlowEncoder` (`setBitrate`, `setComplexity`, ...) for
-changes during a voice call. The setters do not change `options()`, which keeps the settings the encoder was created
+Every option but the input rate and the frame duration also has a setter on `MlowEncoder` (`setBitrate`,
+`setComplexity`, ...) for changes during a voice call. The setters do not change `options()`, which keeps the settings the encoder was created
 with.
 
 | Option | Values | Default | WhatsApp setting |
 |---|---|---|---|
+| `sampleRate` | 8000, 12000, 16000, 24000, 48000 | 16000 | the call's capture rate, fixed for the encoder's life |
 | `frameDurationMillis` | 10, 20, 60, 120 | 60 | fixed for the encoder's life |
-| `bitrate` | 1 to 51000 bit/s, or `automaticBitrate()` | automatic: `16000 + 60000 / ms`, 17000 at 60 ms | `encode.bitrate` |
+| `bitrate` | 1 to 51000 bit/s, or `automaticBitrate()` | automatic: `sampleRate + 60000 / ms`, 17000 at 16 kHz and 60 ms | `encode.bitrate` |
 | `complexity` | 0 to 10 | 1, as WhatsApp sets it | `encode.complexity` |
 | `inbandFec` | on, off | off | `encode.fec` |
 | `packetLossPercent` | 0 to 100 | 0 | from the call's own loss estimate |
@@ -217,6 +219,9 @@ with.
 | `speechActivityFlatness` | on, off | off | `rc.mlow_use_sp_act_flat` |
 | `subframeImportance` | 0 to 300 hundredths | 20 | `rc.mlow_sf_imp_factor` |
 
+- Input at 8 or 12 kHz is resampled to 16 kHz and coded in the 16 kHz layout; input at 24 or 48 kHz is resampled
+  to 32 kHz and coded in the 32 kHz layout, with a high band above 8 kHz. `delay()` gives the decoded output's lag:
+  80 samples (5 ms) at 16 kHz, 51 at 8 kHz, 67 at 12 kHz, 142 at 24 kHz and 266 at 48 kHz.
 - An explicit bitrate below 500 bit/s is coded as 500. 51000 bit/s is the highest bitrate WhatsApp sets; up to it
   every frame is coded as MLow.
 - In-band FEC needs a loss above 0 to code anything.
